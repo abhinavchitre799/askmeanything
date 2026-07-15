@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ok, fail, safeMessage } from "@/lib/http";
 import { createSourceSchema, formatZodError } from "@/lib/validation";
+import { assertProjectInOrg, withOrgAuth } from "@/lib/orgScope";
 
 export const runtime = "nodejs";
 
@@ -9,7 +10,7 @@ export const runtime = "nodejs";
  * POST /api/sources    create a knowledge source for a project.
  * GET  /api/sources?projectId=...   list a project's sources + latest crawl job.
  */
-export async function POST(req: NextRequest) {
+export const POST = withOrgAuth(async (req: NextRequest, _ctx, organizationId) => {
   try {
     const body = await req.json();
     const parsed = createSourceSchema.safeParse(body);
@@ -22,10 +23,7 @@ export async function POST(req: NextRequest) {
       return fail(`url is required for ${type} sources`, 400);
     }
 
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
-      select: { id: true },
-    });
+    const project = await assertProjectInOrg(prisma, projectId, organizationId);
     if (!project) {
       return fail("Project not found", 404);
     }
@@ -44,25 +42,31 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     return fail(safeMessage(err), 500);
   }
-}
+});
 
-export async function GET(req: NextRequest) {
+export const GET = withOrgAuth(async (req: NextRequest, _ctx, organizationId) => {
   try {
     const projectId = req.nextUrl.searchParams.get("projectId");
     if (!projectId) {
       return fail("projectId query parameter is required", 400);
     }
 
-    const sources = await prisma.source.findMany({
-      where: { projectId },
-      orderBy: { createdAt: "desc" },
-      include: {
-        crawlJobs: { orderBy: { createdAt: "desc" }, take: 1 },
-      },
-    });
+    const [project, sources] = await Promise.all([
+      assertProjectInOrg(prisma, projectId, organizationId),
+      prisma.source.findMany({
+        where: { projectId },
+        orderBy: { createdAt: "desc" },
+        include: {
+          crawlJobs: { orderBy: { createdAt: "desc" }, take: 1 },
+        },
+      }),
+    ]);
+    if (!project) {
+      return fail("Project not found", 404);
+    }
 
     return ok(sources);
   } catch (err) {
     return fail(safeMessage(err), 500);
   }
-}
+});

@@ -108,6 +108,9 @@ APP_URL=                      # e.g. http://localhost:3000
 # Encrypts per-project API keys at rest. REQUIRED in production.
 APP_ENCRYPTION_KEY=           # openssl rand -hex 32
 
+# Signs/encrypts NextAuth session JWTs. REQUIRED.
+AUTH_SECRET=                  # openssl rand -base64 32
+
 # --- Global LLM provider: OPTIONAL local-dev fallback only ---
 # Primary path is per-project Bring Your Own Key set in the admin UI.
 LLM_PROVIDER=                 # "" | "openai-compatible" | "google-gemini"
@@ -207,9 +210,10 @@ own key.
 
 ## How to use it
 
-### Create a project
+### Sign up and create a project
 
-1. Open <http://localhost:3000/admin>.
+1. Open <http://localhost:3000/signup> and create an account (email, password,
+   organization name). You're redirected to `/admin`, signed in.
 2. Under **Projects**, enter a name and (optionally) your site's domain, e.g.
    `example.com`. The domain is used as a seed for the live-crawl fallback.
 3. Click **Select** on the project to make it active for the other pages.
@@ -320,17 +324,22 @@ This product **does not collect visitor contact details** — by design.
 ```
 app/
   page.tsx                         landing
-  admin/                           admin dashboard (no auth — see TODO)
+  (auth)/                          login/  signup/  (no admin nav)
+  admin/                           admin dashboard (session-gated)
     layout.tsx  page.tsx  sources/  conversations/
   api/
+    auth/[...nextauth]/  auth/signup/
     projects/  sources/  crawl/  upload/  chat/
     admin/conversations/  admin/conversations/[id]/
-components/admin/                  shared UI + project context
+components/
+  SessionProviderWrapper.tsx        client-side NextAuth session context
+  admin/                           shared UI + project context + SignOutButton
 lib/
   llm/  types.ts  openaiCompatibleClient.ts  googleGeminiClient.ts  index.ts
-  env.ts  prisma.ts  validation.ts  http.ts  prompts.ts
+  env.ts  prisma.ts  validation.ts  http.ts  prompts.ts  orgScope.ts
   chunkText.ts  crawler.ts  documents.ts  retrieval.ts  answer.ts
-prisma/  schema.prisma  migrations/0001_init/
+auth.ts  auth.config.ts  middleware.ts   NextAuth config + route protection
+prisma/  schema.prisma  migrations/0001_init/  .../0003_auth/
 widget/  Widget.tsx  entry.ts  build-widget.ts  styles.css
 public/  widget.js (generated)  widget-demo.html
 ```
@@ -358,48 +367,49 @@ Provider errors are mapped to typed codes (`invalid_api_key`, `rate_limited`,
 - Raw internal errors are not exposed to visitors.
 - Only necessary conversation data is stored. No visitor contact info, no leads.
 
-## Authentication & multi-tenancy (known gap — by design for the MVP)
+## Authentication & multi-tenancy
 
-**The admin dashboard and management APIs are currently unauthenticated.** This
-was a deliberate MVP scope decision (auth was explicitly out of scope), but it
-means that as deployed today, anyone who can reach the app could list projects,
-view conversations, and overwrite a project's stored API key. **Do not expose
-this publicly as-is** — it is safe for local development and demos only.
+**The admin dashboard and management APIs require sign-in and are scoped per
+organization.** Every signup creates a brand-new `Organization` (self-serve
+multi-tenant SaaS: no invite flow, no shared default org) — a user only ever
+sees their own projects, keys, sources, and conversations.
 
-What is *not* exposed even without auth: stored API keys are encrypted and never
-returned in plaintext, and the public surface (`widget.js` + `POST /api/chat`)
-only accepts a `projectId` and carries no secrets — so the embeddable widget is
-safe to ship cross-domain.
+How it works:
 
-### The intended production design
+- **Sign up** at `/signup` with an email, password, and organization name.
+  This creates an `Organization` and a `User` under it
+  (`app/api/auth/signup/route.ts`), then signs you in.
+- **Sign in** at `/login` — [Auth.js/NextAuth](https://authjs.dev) v5 with the
+  Credentials provider: email + password, bcrypt-hashed (`bcryptjs`), JWT
+  sessions (no session table). No OAuth app or email-sending service required
+  — everything runs self-hosted.
+- **Route protection** — `middleware.ts` gates `/admin/*` and every management
+  API route (`/api/projects`, `/api/sources`, `/api/upload`, `/api/crawl`,
+  `/api/admin/*`) via an explicit allowlist matcher, redirecting
+  unauthenticated page requests to `/login` and returning `401` JSON for
+  unauthenticated API requests. `/api/chat` and `widget.js` are never in that
+  matcher — they stay public by design.
+- **Tenant scoping** — every management route re-checks the session's
+  `organizationId` server-side (defense in depth beyond the middleware) and
+  scopes its Prisma queries accordingly, via `lib/orgScope.ts`'s
+  `getSessionOrg()` / `assertProjectInOrg()`.
 
-The data model already includes `Organization → Project`; the missing piece is
-identity and scoping:
+What is *not* exposed even without a valid session: stored API keys are
+encrypted and never returned in plaintext, and the public surface
+(`widget.js` + `POST /api/chat`) only accepts a `projectId` and carries no
+secrets — so the embeddable widget is safe to ship cross-domain.
 
-1. **Authentication** — user accounts via Auth.js/NextAuth (email magic-link or
-   Google/GitHub OAuth).
-2. **Tenant scoping** — associate each user with an `Organization` and filter
-   *every* admin query by the session's org, so a user only sees their own
-   projects, keys, and conversations (today everything uses a single shared org).
-3. **Route protection** — middleware that gates the admin pages and management
-   routes (`/api/projects`, `/api/sources`, `/api/upload`, `/api/crawl`,
-   `/api/admin/*`, `/api/projects/[id]/llm`), leaving **only** `/api/chat` and
-   `widget.js` public.
-4. *(optional)* **Org-scoped API tokens** for programmatic setup via a management
-   API / CLI.
-
-This is the first item under [Next steps](#next-steps) and is required before any
-multi-tenant production deployment.
+**Not included yet**: password reset, email verification, and login rate
+limiting. Fine for an initial deployment; add before scaling to many
+untrusted signups.
 
 ---
 
 ## Known limitations
 
-- **No authentication on the admin** — anyone who can reach `/admin` can manage
-  projects and overwrite stored keys. Deliberate MVP scope cut; required before
-  any public deployment. See
-  [Authentication & multi-tenancy](#authentication--multi-tenancy-known-gap--by-design-for-the-mvp)
-  for the full gap analysis and intended design.
+- No password reset, email verification, or login rate limiting yet. See
+  [Authentication & multi-tenancy](#authentication--multi-tenancy) for what's
+  shipped.
 - Crawls and uploads run **inline in the request** (background promise for
   crawls). For real scale, move to a proper job queue/worker. (Marked TODO in
   `app/api/crawl/route.ts`.)
@@ -409,11 +419,10 @@ multi-tenant production deployment.
   deliberately out of scope for the MVP).
 - The pgvector dimension is fixed at migration time; changing embedding models
   later requires a migration.
-- Single default organization (multi-tenant org management is stubbed).
 
 ## Next steps
 
-- Add admin authentication and per-project API scoping.
+- Password reset, email verification, and rate limiting on auth endpoints.
 - Background job queue for crawling/ingestion with retries and progress.
 - Configurable widget settings UI (welcome message, color, position) — the
   `WidgetSettings` model already exists.

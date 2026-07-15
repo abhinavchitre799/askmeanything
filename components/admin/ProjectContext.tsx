@@ -6,6 +6,7 @@ import React, {
   useEffect,
   useState,
 } from "react";
+import { api } from "@/components/admin/ui";
 
 const STORAGE_KEY = "ama_admin_project";
 
@@ -21,14 +22,31 @@ const ProjectContext = createContext<ProjectContextValue | undefined>(
 export function ProjectProvider({ children }: { children: React.ReactNode }) {
   const [projectId, setProjectIdState] = useState<string | null>(null);
 
-  // Hydrate from localStorage on mount (client only).
+  // Hydrate from localStorage on mount (client only), then confirm the
+  // cached selection still belongs to the signed-in user's org — e.g. after
+  // switching accounts on the same browser, or the project being deleted.
+  // Runs here (not per-page) so every admin page gets the same protection.
   useEffect(() => {
+    let stored: string | null = null;
     try {
-      const stored = window.localStorage.getItem(STORAGE_KEY);
-      if (stored) setProjectIdState(stored);
+      stored = window.localStorage.getItem(STORAGE_KEY);
     } catch {
       /* ignore */
     }
+    if (!stored) return;
+    setProjectIdState(stored);
+
+    api
+      .get("/api/projects")
+      .then((projects: { id: string }[]) => {
+        if (!projects.some((p) => p.id === stored)) {
+          setProjectId(null);
+        }
+      })
+      .catch(() => {
+        /* transient failure: keep the cached selection */
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const setProjectId = (id: string | null) => {

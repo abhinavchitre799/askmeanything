@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { ok, fail, safeMessage } from "@/lib/http";
 import { llmConfigSchema, formatZodError } from "@/lib/validation";
 import { encryptSecret, maskSecret, decryptSecret } from "@/lib/crypto";
+import { assertProjectInOrg, withOrgAuth } from "@/lib/orgScope";
 
 export const runtime = "nodejs";
 
@@ -11,21 +12,19 @@ const DEFAULT_DIMENSION: Record<string, number> = {
   "openai-compatible": 1536,
 };
 
+type Ctx = { params: { id: string } };
+
 /**
  * GET the project's LLM config. The API key is NEVER returned — only a masked
  * hint so the admin can confirm something is configured.
  */
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export const GET = withOrgAuth<Ctx>(async (_req, { params }, organizationId) => {
   try {
-    const project = await prisma.project.findUnique({ where: { id: params.id } });
+    const [project, config] = await Promise.all([
+      assertProjectInOrg(prisma, params.id, organizationId),
+      prisma.projectLlmConfig.findUnique({ where: { projectId: params.id } }),
+    ]);
     if (!project) return fail("Project not found", 404);
-
-    const config = await prisma.projectLlmConfig.findUnique({
-      where: { projectId: params.id },
-    });
     if (!config) return ok({ configured: false });
 
     let keyHint = "";
@@ -48,7 +47,7 @@ export async function GET(
   } catch (err) {
     return fail(safeMessage(err), 500);
   }
-}
+});
 
 /**
  * Create or update the project's LLM config (Bring Your Own Key). The key is
@@ -56,25 +55,21 @@ export async function GET(
  * project already has indexed chunks, those chunks are wiped because their
  * vector dimension would no longer match — the content must be re-indexed.
  */
-export async function PUT(
-  req: NextRequest,
-  { params }: { params: { id: string } }
-) {
+export const PUT = withOrgAuth<Ctx>(async (req: NextRequest, { params }, organizationId) => {
   try {
-    const project = await prisma.project.findUnique({ where: { id: params.id } });
-    if (!project) return fail("Project not found", 404);
-
     const body = await req.json().catch(() => null);
     const parsed = llmConfigSchema.safeParse(body);
     if (!parsed.success) return fail(formatZodError(parsed.error), 400);
     const input = parsed.data;
 
+    const [project, existing] = await Promise.all([
+      assertProjectInOrg(prisma, params.id, organizationId),
+      prisma.projectLlmConfig.findUnique({ where: { projectId: params.id } }),
+    ]);
+    if (!project) return fail("Project not found", 404);
+
     const embeddingDimension =
       input.embeddingDimension ?? DEFAULT_DIMENSION[input.provider] ?? 768;
-
-    const existing = await prisma.projectLlmConfig.findUnique({
-      where: { projectId: params.id },
-    });
 
     // Detect a change that would invalidate already-stored embeddings.
     const embeddingChanged =
@@ -114,7 +109,7 @@ export async function PUT(
   } catch (err) {
     return fail(safeMessage(err), 500);
   }
-}
+});
 
 /** Alias POST to PUT for convenience. */
 export const POST = PUT;

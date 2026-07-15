@@ -1,11 +1,17 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { auth } from "@/auth";
 import { ProjectProvider } from "@/components/admin/ProjectContext";
+import { SignOutButton } from "@/components/admin/SignOutButton";
 
-export default function AdminLayout({
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const session = await auth();
+  if (!session) redirect("/login");
+
   return (
     <ProjectProvider>
       <div className="min-h-screen bg-gray-50">
@@ -14,7 +20,7 @@ export default function AdminLayout({
             <Link href="/admin" className="text-lg font-bold text-gray-900">
               AskMeAnything <span className="text-indigo-600">Admin</span>
             </Link>
-            <nav className="flex flex-wrap gap-4 text-sm font-medium">
+            <nav className="flex flex-wrap items-center gap-4 text-sm font-medium">
               <Link
                 href="/admin"
                 className="text-gray-600 hover:text-indigo-600"
@@ -33,15 +39,11 @@ export default function AdminLayout({
               >
                 Conversations
               </Link>
+              <span className="text-gray-400">{session.user.email}</span>
+              <SignOutButton />
             </nav>
           </div>
         </header>
-
-        <div className="mx-auto max-w-5xl px-4">
-          <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            MVP — no authentication (TODO: add auth before production)
-          </div>
-        </div>
 
         <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
       </div>

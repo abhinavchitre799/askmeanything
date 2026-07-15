@@ -21,8 +21,25 @@ model Organization {
   id        String    @id @default(cuid())
   name      String
   projects  Project[]
+  users     User[]
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+}
+
+// One row per signed-up admin user. Every signup creates a brand-new
+// Organization, so org:user is effectively 1:1 today, but the shape
+// (User -> Organization FK) supports multiple users per org later.
+model User {
+  id             String       @id @default(cuid())
+  email          String       @unique
+  passwordHash   String
+  name           String?
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId])
 }
 
 model Project {

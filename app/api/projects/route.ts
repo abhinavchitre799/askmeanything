@@ -2,36 +2,23 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ok, fail, safeMessage } from "@/lib/http";
 import { createProjectSchema, formatZodError } from "@/lib/validation";
+import { withOrgAuth } from "@/lib/orgScope";
 
 export const runtime = "nodejs";
 
 /**
  * POST /api/projects
- * Create a project under the (single-tenant MVP) organization, plus default
- * widget settings. GET lists projects with source/document counts.
+ * Create a project under the signed-in user's organization, plus default
+ * widget settings. GET lists the organization's projects.
  */
-export async function POST(req: NextRequest) {
+export const POST = withOrgAuth(async (req: NextRequest, _ctx, organizationId) => {
   try {
     const body = await req.json();
     const parsed = createProjectSchema.safeParse(body);
     if (!parsed.success) {
       return fail(formatZodError(parsed.error), 400);
     }
-    const { name, domain, organizationName } = parsed.data;
-
-    // MVP single-tenant: reuse the first organization if one exists.
-    const existingOrg = await prisma.organization.findFirst({
-      orderBy: { createdAt: "asc" },
-      select: { id: true },
-    });
-    const organizationId =
-      existingOrg?.id ??
-      (
-        await prisma.organization.create({
-          data: { name: organizationName || "Default Org" },
-          select: { id: true },
-        })
-      ).id;
+    const { name, domain } = parsed.data;
 
     const project = await prisma.project.create({
       data: {
@@ -46,11 +33,12 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     return fail(safeMessage(err), 500);
   }
-}
+});
 
-export async function GET() {
+export const GET = withOrgAuth(async (_req, _ctx, organizationId) => {
   try {
     const projects = await prisma.project.findMany({
+      where: { organizationId },
       orderBy: { createdAt: "desc" },
       include: { _count: { select: { sources: true, documents: true } } },
     });
@@ -58,4 +46,4 @@ export async function GET() {
   } catch (err) {
     return fail(safeMessage(err), 500);
   }
-}
+});

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ok, fail, safeMessage } from "@/lib/http";
 import { extractTextFromUpload, ingestText } from "@/lib/documents";
+import { assertProjectInOrg, withOrgAuth } from "@/lib/orgScope";
 
 export const runtime = "nodejs";
 
@@ -9,7 +10,7 @@ export const runtime = "nodejs";
  * POST /api/upload   accept a multipart file upload, extract its text, and
  * ingest it into the project's knowledge base.
  */
-export async function POST(req: NextRequest) {
+export const POST = withOrgAuth(async (req: NextRequest, _ctx, organizationId) => {
   try {
     const form = await req.formData();
     const projectId = form.get("projectId");
@@ -22,10 +23,7 @@ export async function POST(req: NextRequest) {
       return fail("file is required", 400);
     }
 
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
-      select: { id: true },
-    });
+    const project = await assertProjectInOrg(prisma, projectId, organizationId);
     if (!project) {
       return fail("Project not found", 404);
     }
@@ -84,4 +82,4 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     return fail(safeMessage(err), 500);
   }
-}
+});

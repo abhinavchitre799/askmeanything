@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { ok, fail, safeMessage } from "@/lib/http";
 import { createCrawlSchema, formatZodError } from "@/lib/validation";
 import { runCrawl } from "@/lib/crawler";
+import { assertProjectInOrg, withOrgAuth } from "@/lib/orgScope";
 
 export const runtime = "nodejs";
 
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
  * POST /api/crawl   queue a crawl for a source and kick it off.
  * GET  /api/crawl?projectId=...   list recent crawl jobs.
  */
-export async function POST(req: NextRequest) {
+export const POST = withOrgAuth(async (req: NextRequest, _ctx, organizationId) => {
   try {
     const body = await req.json();
     const parsed = createCrawlSchema.safeParse(body);
@@ -19,11 +20,15 @@ export async function POST(req: NextRequest) {
     }
     const { projectId, sourceId } = parsed.data;
 
-    // Verify the source exists and belongs to the given project.
-    const source = await prisma.source.findFirst({
-      where: { id: sourceId, projectId },
-      select: { id: true },
-    });
+    // Verify the project belongs to the caller's org, and the source exists
+    // under it, in parallel (both reads are independent of each other).
+    const [project, source] = await Promise.all([
+      assertProjectInOrg(prisma, projectId, organizationId),
+      prisma.source.findFirst({ where: { id: sourceId, projectId }, select: { id: true } }),
+    ]);
+    if (!project) {
+      return fail("Project not found", 404);
+    }
     if (!source) {
       return fail("Source not found for project", 404);
     }
@@ -56,23 +61,29 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     return fail(safeMessage(err), 500);
   }
-}
+});
 
-export async function GET(req: NextRequest) {
+export const GET = withOrgAuth(async (req: NextRequest, _ctx, organizationId) => {
   try {
     const projectId = req.nextUrl.searchParams.get("projectId");
     if (!projectId) {
       return fail("projectId query parameter is required", 400);
     }
 
-    const jobs = await prisma.crawlJob.findMany({
-      where: { projectId },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-    });
+    const [project, jobs] = await Promise.all([
+      assertProjectInOrg(prisma, projectId, organizationId),
+      prisma.crawlJob.findMany({
+        where: { projectId },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      }),
+    ]);
+    if (!project) {
+      return fail("Project not found", 404);
+    }
 
     return ok(jobs);
   } catch (err) {
     return fail(safeMessage(err), 500);
   }
-}
+});

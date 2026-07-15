@@ -7,7 +7,17 @@ import { z } from "zod";
 export const createProjectSchema = z.object({
   name: z.string().min(1, "name is required").max(120),
   domain: z.string().max(255).optional(),
-  organizationName: z.string().min(1).max(120).optional(),
+});
+
+export const signupSchema = z.object({
+  // Normalized so "Jane@Example.com" and "jane@example.com" are the same
+  // account — Postgres unique constraints are case-sensitive by default.
+  email: z
+    .string()
+    .email("a valid email is required")
+    .transform((v) => v.trim().toLowerCase()),
+  password: z.string().min(8, "password must be at least 8 characters").max(200),
+  organizationName: z.string().min(1, "organization name is required").max(120),
 });
 
 export const createSourceSchema = z.object({
@@ -52,6 +62,7 @@ export const llmConfigSchema = z
 export type LlmConfigInput = z.infer<typeof llmConfigSchema>;
 
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
+export type SignupInput = z.infer<typeof signupSchema>;
 export type CreateSourceInput = z.infer<typeof createSourceSchema>;
 export type CreateCrawlInput = z.infer<typeof createCrawlSchema>;
 export type ChatRequestInput = z.infer<typeof chatRequestSchema>;
