@@ -19,7 +19,7 @@ export interface ChatCompletionArgs {
 
 /**
  * Fully-resolved LLM configuration for a single project. Built either from the
- * project's stored Bring-Your-Own-Key settings or from global env defaults.
+ * server's environment or, on old projects, their stored key.
  * Clients receive this explicitly — they never read env directly.
  */
 export type LlmConfig =

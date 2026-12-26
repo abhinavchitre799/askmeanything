@@ -1,16 +1,19 @@
 /**
  * Website / sitemap crawler.
  *
- * Discovers same-domain page URLs (via sitemap or BFS link-following),
+ * Finds same-domain pages (from the sitemap or by following links),
  * extracts readable text with cheerio, and ingests each page as a Document.
- * Playwright is intentionally not used for the MVP — static HTML only.
+ * Pages built with JavaScript are loaded in a browser (lib/renderer.ts).
  */
 
 import * as cheerio from "cheerio";
 import { prisma } from "@/lib/prisma";
-import { getCrawlMaxPages, getLiveCrawlMaxPages } from "@/lib/env";
+import { getLiveCrawlMaxPages, isJavaScriptRenderingEnabled } from "@/lib/env";
 import { ingestText } from "@/lib/documents";
+import { safeMessage } from "@/lib/http";
+import { PageRenderer } from "@/lib/renderer";
 import { safeFetch } from "@/lib/safeFetch";
+import { PAGES_USED_UP, getPlan, hasRoomForPage } from "@/lib/usage";
 
 export interface RunCrawlArgs {
   projectId: string;
@@ -118,95 +121,83 @@ function sameHost(a: string, b: string): boolean {
   }
 }
 
-/**
- * Discover the list of page URLs to crawl for a source, capped at the
- * configured max. Sitemap sources parse the sitemap; website sources try
- * /sitemap.xml first, then fall back to a same-domain BFS link crawl.
- */
-async function discoverUrls(
-  source: {
-    type: string;
-    url: string;
-  },
-  maxPagesOverride?: number
-): Promise<string[]> {
-  const maxPages = maxPagesOverride ?? getCrawlMaxPages();
-  const startUrl = source.url;
-  const origin = new URL(startUrl).origin;
-
-  const collect = (urls: string[]): string[] => {
-    const out = new Set<string>();
-    for (const raw of urls) {
-      const normalized = normalizeUrl(raw, startUrl);
-      if (!normalized) continue;
-      if (!sameHost(normalized, startUrl)) continue;
-      if (hasSkippableExtension(normalized)) continue;
-      out.add(normalized);
-      if (out.size >= maxPages) break;
-    }
-    return [...out];
-  };
-
-  if (source.type === "sitemap") {
-    return collect(await fetchSitemapUrls(startUrl));
-  }
-
-  // website: prefer the sitemap if one exists.
-  const sitemapUrls = await fetchSitemapUrls(`${origin}/sitemap.xml`);
-  if (sitemapUrls.length > 0) {
-    const fromSitemap = collect(sitemapUrls);
-    if (fromSitemap.length > 0) return fromSitemap;
-  }
-
-  // Fallback: breadth-first crawl following same-domain internal links.
-  return bfsCrawlUrls(startUrl, maxPages);
-}
-
-/** BFS over same-domain links starting from startUrl, capped at maxPages. */
-async function bfsCrawlUrls(
-  startUrl: string,
+/** The pages a site's sitemap lists: same host, HTML only, at most maxPages. */
+async function listFromSitemap(
+  source: { type: string; url: string },
   maxPages: number
 ): Promise<string[]> {
-  const start = normalizeUrl(startUrl);
-  if (!start) return [];
+  const sitemapUrl =
+    source.type === "sitemap"
+      ? source.url
+      : `${new URL(source.url).origin}/sitemap.xml`;
 
-  const discovered = new Set<string>([start]);
-  const queue: string[] = [start];
-
-  while (queue.length > 0 && discovered.size < maxPages) {
-    const current = queue.shift()!;
-    const res = await fetchWithTimeout(current, REQUEST_TIMEOUT_MS);
-    if (!res || !res.ok) continue;
-    const contentType = res.headers.get("content-type") ?? "";
-    if (!contentType.includes("text/html")) continue;
-
-    const html = await res.text();
-    const $ = cheerio.load(html);
-    $("a[href]").each((_, el) => {
-      if (discovered.size >= maxPages) return;
-      const href = $(el).attr("href");
-      if (!href) return;
-      const normalized = normalizeUrl(href, current);
-      if (!normalized) return;
-      if (!sameHost(normalized, startUrl)) return;
-      if (hasSkippableExtension(normalized)) return;
-      if (discovered.has(normalized)) return;
-      discovered.add(normalized);
-      queue.push(normalized);
-    });
+  const pages = new Set<string>();
+  for (const raw of await fetchSitemapUrls(sitemapUrl)) {
+    if (pages.size >= maxPages) break;
+    const url = normalizeUrl(raw, source.url);
+    if (!url || !sameHost(url, source.url) || hasSkippableExtension(url)) {
+      continue;
+    }
+    pages.add(url);
   }
+  return [...pages];
+}
 
-  return [...discovered];
+/**
+ * Read a site one page at a time: the start page, the pages it links to and
+ * those in the sitemap or, without one, every page reached by following links. Pages are handed over
+ * as they're read, because holding a large site in memory would exhaust it.
+ */
+async function* walkSite(
+  source: { type: string; url: string },
+  read: PageReader,
+  maxPages: number
+): AsyncGenerator<{
+  url: string;
+  page: ExtractedPage | string;
+  /** Pages found so far, this one included. */
+  found: number;
+}> {
+  const listed = await listFromSitemap(source, maxPages);
+  const start = source.type === "sitemap" ? null : normalizeUrl(source.url);
+  // A Set keeps insertion order and visits what's added while looping.
+  const urls = new Set(start ? [start, ...listed].slice(0, maxPages) : listed);
+
+  for (const url of urls) {
+    const page = await read(url);
+    // Sitemaps can be incomplete, so the start page's links count too.
+    const followLinks = start && (listed.length === 0 || url === start);
+    if (followLinks && typeof page !== "string") {
+      for (const link of page.links) {
+        if (urls.size >= maxPages) break;
+        if (sameHost(link, source.url) && !hasSkippableExtension(link)) {
+          urls.add(link);
+        }
+      }
+    }
+    yield { url, page, found: urls.size };
+  }
 }
 
 export interface ExtractedPage {
   title: string | null;
   text: string;
+  /** Absolute links found on the page, menus included. */
+  links: string[];
 }
+
+/** Reads a page, or returns why it couldn't be read. */
+type PageReader = (url: string) => Promise<ExtractedPage | string>;
 
 /** Extract a title and readable text from a page's HTML. */
 function extractFromHtml(html: string, url: string): ExtractedPage {
   const $ = cheerio.load(html);
+
+  const links = new Set<string>();
+  $("a[href]").each((_, el) => {
+    const link = normalizeUrl($(el).attr("href") ?? "", url);
+    if (link) links.add(link);
+  });
 
   // Title preference: <title>, then og:title, then first <h1>.
   const title =
@@ -228,44 +219,108 @@ function extractFromHtml(html: string, url: string): ExtractedPage {
       ? $("article").first()
       : $("body");
 
+  // Keep words in neighbouring elements apart ("Pricing$9" -> "Pricing $9").
+  container.find("*").append(" ");
+
   const text = container.text().replace(/\s+/g, " ").trim();
 
-  return { title: title || url, text };
+  return { title: title || url, text, links: [...links] };
 }
 
+/** Less text than this suggests the page is filled in by JavaScript. */
+const SPARSE_TEXT_CHARS = 800;
+
 /**
- * Fetch a single page, extract readable text, and ingest it as a Document.
- * Returns "indexed" on success, or a human-readable failure reason string.
- * Shared by full crawl jobs and the on-demand live-crawl fallback.
+ * Create a page reader. With a renderer, pages that have scripts but little
+ * text are loaded again in a browser.
  */
-async function fetchExtractIngest(args: {
-  projectId: string;
-  sourceId: string;
-  pageUrl: string;
-}): Promise<"indexed" | string> {
-  const { projectId, sourceId, pageUrl } = args;
-  const res = await fetchWithTimeout(pageUrl, REQUEST_TIMEOUT_MS);
-  if (!res || !res.ok) {
-    return res ? `HTTP ${res.status}` : "could not be reached";
-  }
-  const contentType = res.headers.get("content-type") ?? "";
-  if (!contentType.includes("text/html")) {
-    return `skipped non-HTML (${contentType || "unknown"})`;
-  }
+function createPageReader(renderer: PageRenderer | null): PageReader {
+  return async (url) => {
+    const res = await fetchWithTimeout(url, REQUEST_TIMEOUT_MS);
+    if (!res || !res.ok) {
+      return res ? `HTTP ${res.status}` : "could not be reached";
+    }
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!contentType.includes("text/html")) {
+      return `skipped non-HTML (${contentType || "unknown"})`;
+    }
+    const html = await res.text();
+    const page = extractFromHtml(html, url);
+    if (
+      !renderer ||
+      page.text.length >= SPARSE_TEXT_CHARS ||
+      !/<script/i.test(html)
+    ) {
+      return page;
+    }
+    const renderedHtml = await renderer.render(url);
+    if (!renderedHtml) return page;
+    const rendered = extractFromHtml(renderedHtml, url);
+    return rendered.text.length > page.text.length ? rendered : page;
+  };
+}
 
-  const html = await res.text();
-  const { title, text } = extractFromHtml(html, pageUrl);
-  if (!text.trim()) return "no readable text";
-
+/** Add a page to the knowledge base. Throws if it can't be. */
+async function indexPage(
+  projectId: string,
+  sourceId: string,
+  url: string,
+  page: ExtractedPage | string
+): Promise<void> {
+  if (typeof page === "string") throw new Error(page);
+  if (!page.text) throw new Error("no readable text");
   await ingestText({
     projectId,
     sourceId,
-    title,
-    url: pageUrl,
+    title: page.title,
+    url,
     fileName: null,
-    text,
+    text: page.text,
   });
-  return "indexed";
+}
+
+/** A running crawl updates its job at least this often. */
+const HEARTBEAT_MS = 30_000;
+
+/** False once finished, or if the server restarted and it went quiet. */
+export function isCrawlActive(job: {
+  status: string;
+  updatedAt: Date;
+}): boolean {
+  return (
+    (job.status === "queued" || job.status === "running") &&
+    Date.now() - job.updatedAt.getTime() < 4 * HEARTBEAT_MS
+  );
+}
+
+/** Queue a crawl of a source and start it in the background. */
+export async function startCrawl(
+  projectId: string,
+  sourceId: string
+): Promise<string> {
+  const job = await prisma.crawlJob.create({
+    data: { projectId, sourceId, status: "queued" },
+    select: { id: true },
+  });
+
+  // TODO(production): use a real job queue (e.g. BullMQ / a worker). Running
+  // in-process means a crawl is lost if the server restarts part-way.
+  void runCrawl({ projectId, sourceId, jobId: job.id }).catch(async (err) => {
+    await prisma.crawlJob
+      .update({
+        where: { id: job.id },
+        data: {
+          status: "failed",
+          errorMessage: safeMessage(err),
+          finishedAt: new Date(),
+        },
+      })
+      .catch(() => {
+        /* best-effort: e.g. the project was deleted mid-crawl */
+      });
+  });
+
+  return job.id;
 }
 
 /**
@@ -277,7 +332,12 @@ export async function runCrawl(args: RunCrawlArgs): Promise<void> {
 
   const source = await prisma.source.findUnique({
     where: { id: sourceId },
-    select: { id: true, type: true, url: true },
+    select: {
+      id: true,
+      type: true,
+      url: true,
+      project: { select: { organizationId: true } },
+    },
   });
   if (!source || !source.url) {
     await prisma.crawlJob.update({
@@ -307,22 +367,40 @@ export async function runCrawl(args: RunCrawlArgs): Promise<void> {
   let pagesFound = 0;
   let pagesIndexed = 0;
 
-  try {
-    const urls = await discoverUrls({ type: source.type, url: source.url });
-    pagesFound = urls.length;
+  // Saved as it goes so the dashboard can show "12 of 30 pages".
+  const reportProgress = () =>
+    prisma.crawlJob.update({
+      where: { id: jobId },
+      data: { pagesFound, pagesIndexed },
+    });
 
-    for (const pageUrl of urls) {
+  // A slow page can take a while; show that we're still going.
+  const heartbeat = setInterval(
+    () => void reportProgress().catch(() => {}),
+    HEARTBEAT_MS
+  );
+  const renderer = isJavaScriptRenderingEnabled() ? new PageRenderer() : null;
+
+  try {
+    const { organizationId } = source.project;
+    const { pages: maxPages } = await getPlan(organizationId);
+    const site = { type: source.type, url: source.url };
+    const read = createPageReader(renderer);
+
+    for await (const { url, page, found } of walkSite(site, read, maxPages)) {
+      pagesFound = found;
+      if (!(await hasRoomForPage(organizationId, projectId, url))) {
+        failures.push(PAGES_USED_UP);
+        break;
+      }
       try {
-        const result = await fetchExtractIngest({ projectId, sourceId, pageUrl });
-        if (result === "indexed") {
-          pagesIndexed += 1;
-        } else {
-          failures.push(`${pageUrl}: ${result}`);
-        }
+        await indexPage(projectId, sourceId, url, page);
+        pagesIndexed += 1;
       } catch (err) {
         const reason = err instanceof Error ? err.message : "unknown error";
-        failures.push(`${pageUrl}: ${reason}`);
+        failures.push(`${url}: ${reason}`);
       }
+      await reportProgress();
     }
 
     const errorMessage =
@@ -367,6 +445,9 @@ export async function runCrawl(args: RunCrawlArgs): Promise<void> {
       .update({ where: { id: sourceId }, data: { status: "error" } })
       .catch(() => {});
     throw new Error(`Crawl failed for source ${sourceId}: ${reason}`);
+  } finally {
+    clearInterval(heartbeat);
+    await renderer?.close();
   }
 }
 
@@ -395,20 +476,21 @@ export async function liveCrawlProjectWebsite(args: {
     const seed = await resolveLiveCrawlSeed(projectId);
     if (!seed) return { pagesIndexed: 0 };
 
-    const urls = await discoverUrls(
-      { type: seed.type, url: seed.url },
-      maxPages
-    );
-
+    // A visitor is waiting, so don't start a browser here.
+    const read = createPageReader(null);
     let pagesIndexed = 0;
-    for (const pageUrl of urls.slice(0, maxPages)) {
+    for await (const { url, page } of walkSite(seed, read, maxPages)) {
       try {
-        const result = await fetchExtractIngest({
-          projectId,
-          sourceId: seed.sourceId,
-          pageUrl,
+        // Only pages we don't have. Reading a known page again without a
+        // browser could replace its text with an empty JavaScript shell.
+        const known = await prisma.document.findFirst({
+          where: { projectId, url, status: { not: "error" } },
+          select: { id: true },
         });
-        if (result === "indexed") pagesIndexed += 1;
+        if (known) continue;
+        if (!(await hasRoomForPage(seed.organizationId, projectId, url))) break;
+        await indexPage(projectId, seed.sourceId, url, page);
+        pagesIndexed += 1;
       } catch {
         // Ignore per-page failures during the live fallback.
       }
@@ -436,22 +518,35 @@ export async function liveCrawlProjectWebsite(args: {
  */
 async function resolveLiveCrawlSeed(
   projectId: string
-): Promise<{ sourceId: string; type: string; url: string } | null> {
+): Promise<{
+  sourceId: string;
+  organizationId: string;
+  type: string;
+  url: string;
+} | null> {
+  const project = await prisma.project.findUnique({
+    where: { id: projectId },
+    select: { domain: true, organizationId: true },
+  });
+  if (!project) return null;
+  const { organizationId } = project;
+
   const existing = await prisma.source.findFirst({
     where: { projectId, type: { in: ["website", "sitemap"] }, url: { not: null } },
     orderBy: { createdAt: "desc" },
     select: { id: true, type: true, url: true },
   });
   if (existing?.url) {
-    return { sourceId: existing.id, type: existing.type, url: existing.url };
+    return {
+      sourceId: existing.id,
+      organizationId,
+      type: existing.type,
+      url: existing.url,
+    };
   }
 
   // Fall back to the project's domain, creating a website source on demand.
-  const project = await prisma.project.findUnique({
-    where: { id: projectId },
-    select: { domain: true },
-  });
-  const domain = project?.domain?.trim();
+  const domain = project.domain?.trim();
   if (!domain) return null;
 
   const url = /^https?:\/\//i.test(domain) ? domain : `https://${domain}`;
@@ -467,5 +562,5 @@ async function resolveLiveCrawlSeed(
     },
     select: { id: true, type: true, url: true },
   });
-  return { sourceId: created.id, type: created.type, url: created.url! };
+  return { sourceId: created.id, organizationId, type: created.type, url };
 }

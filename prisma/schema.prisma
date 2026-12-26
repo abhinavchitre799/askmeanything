@@ -22,8 +22,11 @@ model Organization {
   name      String
   projects  Project[]
   users     User[]
+  /// Key into PLANS in lib/usage.ts.
+  plan      String    @default("free")
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+  usage Usage[]
 }
 
 // One row per signed-up admin user. Every signup creates a brand-new
@@ -40,6 +43,7 @@ model User {
   updatedAt      DateTime     @updatedAt
 
   @@index([organizationId])
+  emailVerifiedAt DateTime?
 }
 
 model Project {
@@ -188,4 +192,17 @@ model CrawlJob {
 
   @@index([projectId])
   @@index([sourceId])
+}
+
+/// Monthly usage per organization (see lib/usage.ts).
+model Usage {
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  month          String // "2026-12", UTC
+  questions      Int          @default(0)
+  crawls         Int          @default(0)
+  uploads        Int          @default(0)
+  fairUseWarned  Boolean      @default(false)
+
+  @@id([organizationId, month])
 }

@@ -9,6 +9,8 @@ import { chatRequestSchema, formatZodError } from "@/lib/validation";
 import { generateAnswer } from "@/lib/answer";
 import { LlmError } from "@/lib/llm";
 import { isTransientLlmError } from "@/lib/llm/retry";
+import { consume, refund } from "@/lib/usage";
+import { isOrgVerified } from "@/lib/verification";
 
 export const runtime = "nodejs";
 
@@ -28,11 +30,16 @@ export function OPTIONS() {
   return withCors(new NextResponse(null, { status: 204 }));
 }
 
+/** Shown to visitors, who needn't know about the owner's plan. */
+const UNAVAILABLE =
+  "The chat isn't available right now. Please contact the company directly.";
+
 /**
  * POST /api/chat   visitor-facing Q&A endpoint. Errors are kept generic so we
  * never leak internals to anonymous visitors. No lead/contact info is collected.
  */
 export async function POST(req: NextRequest) {
+  let refundQuestion: (() => Promise<void>) | null = null;
   try {
     const ipLimit = hitAll([
       { key: `chat:ip:${clientIp(req)}`, rule: LIMITS.chatPerIp },
@@ -50,7 +57,7 @@ export async function POST(req: NextRequest) {
 
     const project = await prisma.project.findUnique({
       where: { id: projectId },
-      select: { id: true, domain: true },
+      select: { id: true, domain: true, organizationId: true },
     });
     if (!project) {
       return withCors(fail("Unknown project", 404));
@@ -67,7 +74,6 @@ export async function POST(req: NextRequest) {
 
     const projectLimit = hitAll([
       { key: `chat:project:${projectId}`, rule: LIMITS.chatPerProject },
-      { key: `chat:day:${projectId}`, rule: LIMITS.chatPerProjectDaily },
     ]);
     if (!projectLimit.allowed) {
       return withCors(tooManyRequests(projectLimit.retryAfterSec));
@@ -81,6 +87,18 @@ export async function POST(req: NextRequest) {
     if (!content) {
       return withCors(fail("No question provided", 400));
     }
+
+    // Counted before any AI call, wherever the question comes from: the
+    // customer's site, the dashboard's test chat or a script. It also covers
+    // the pages generateAnswer may fetch on demand (at most once a question).
+    const { organizationId } = project;
+    if (
+      !(await isOrgVerified(organizationId)) ||
+      !(await consume(organizationId, "questions"))
+    ) {
+      return withCors(fail(UNAVAILABLE, 503));
+    }
+    refundQuestion = () => refund(organizationId, "questions");
 
     // Reuse the most recent conversation for this visitor, else start one.
     let conversation = await prisma.conversation.findFirst({
@@ -106,6 +124,7 @@ export async function POST(req: NextRequest) {
       projectId,
       question: content,
     });
+    refundQuestion = null; // answered, so it counts
 
     await prisma.message.create({
       data: {
@@ -129,6 +148,9 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     // Log server-side; return a safe generic message to the visitor.
     console.error("[chat] failed to answer question", err);
+    await refundQuestion?.().catch((e) =>
+      console.error("[chat] could not refund a question", e)
+    );
     if (
       isTransientLlmError(err) ||
       (err instanceof LlmError && err.code === "rate_limited")

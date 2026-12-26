@@ -40,6 +40,8 @@ export default async function middleware(req: NextRequest, ev: NextFetchEvent) {
 export const config = {
   matcher: [
     "/admin/:path*",
+    "/api/account/:path*",
+    "/api/websites/:path*",
     "/api/projects/:path*",
     "/api/sources/:path*",
     "/api/crawl/:path*",

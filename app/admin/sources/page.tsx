@@ -7,12 +7,10 @@ import {
   Badge,
   Button,
   Card,
-  Input,
-  Select,
   StatusMessage,
 } from "@/components/admin/ui";
 import { useSelectedProject } from "@/components/admin/ProjectContext";
-import { AiSettings } from "@/components/admin/AiSettings";
+import { useAccount } from "@/components/admin/AccountContext";
 
 type CrawlJob = {
   status: string;
@@ -32,22 +30,13 @@ type Source = {
   crawlJobs?: CrawlJob[];
 };
 
-export default function SourcesPage() {
+export default function ContentPage() {
   const { projectId } = useSelectedProject();
+  const { account, refreshAccount } = useAccount();
 
   const [sources, setSources] = useState<Source[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-
-  // Add source form
-  const [type, setType] = useState<"website" | "sitemap">("website");
-  const [url, setUrl] = useState("");
-  const [title, setTitle] = useState("");
-  const [addingSource, setAddingSource] = useState(false);
-  const [sourceMsg, setSourceMsg] = useState<{
-    kind: "error" | "success";
-    text: string;
-  } | null>(null);
 
   // Upload form
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -98,36 +87,6 @@ export default function SourcesPage() {
     };
   }, []);
 
-  async function handleAddSource(e: React.FormEvent) {
-    e.preventDefault();
-    setSourceMsg(null);
-    if (!projectId) return;
-    if (!url.trim()) {
-      setSourceMsg({ kind: "error", text: "URL is required." });
-      return;
-    }
-    setAddingSource(true);
-    try {
-      await api.post("/api/sources", {
-        projectId,
-        type,
-        url: url.trim(),
-        title: title.trim() || undefined,
-      });
-      setUrl("");
-      setTitle("");
-      setSourceMsg({ kind: "success", text: "Source added." });
-      await loadSources();
-    } catch (err) {
-      setSourceMsg({
-        kind: "error",
-        text: err instanceof Error ? err.message : "Failed to add source",
-      });
-    } finally {
-      setAddingSource(false);
-    }
-  }
-
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault();
     setUploadMsg(null);
@@ -142,12 +101,10 @@ export default function SourcesPage() {
       const fd = new FormData();
       fd.append("projectId", projectId);
       fd.append("file", file);
-      const res = (await api.postForm("/api/upload", fd)) as {
-        chunkCount: number;
-      };
+      await api.postForm("/api/upload", fd);
       setUploadMsg({
         kind: "success",
-        text: `Uploaded "${file.name}" — ${res.chunkCount} chunk(s) indexed.`,
+        text: `Added "${file.name}".`,
       });
       if (fileInputRef.current) fileInputRef.current.value = "";
       await loadSources();
@@ -159,6 +116,7 @@ export default function SourcesPage() {
       // A failed upload still leaves a source row; show it.
       await loadSources();
     } finally {
+      refreshAccount();
       setUploading(false);
     }
   }
@@ -206,7 +164,7 @@ export default function SourcesPage() {
       await api.post("/api/crawl", { projectId, sourceId });
       setCrawlMsg({
         kind: "info",
-        text: "Crawl started. Refreshing status for ~30s…",
+        text: "Reading your website again.",
       });
       await loadSources();
       startPolling();
@@ -223,11 +181,11 @@ export default function SourcesPage() {
   if (!projectId) {
     return (
       <Card>
-        <h1 className="text-xl font-bold text-gray-900">Sources</h1>
+        <h1 className="text-xl font-bold text-gray-900">Content</h1>
         <p className="mt-2 text-sm text-gray-600">
-          No project selected. Please{" "}
+          No website selected. Please{" "}
           <Link href="/admin" className="text-indigo-600 underline">
-            pick a project on the Projects page
+            add or pick one on the Websites page
           </Link>{" "}
           first.
         </p>
@@ -235,73 +193,19 @@ export default function SourcesPage() {
     );
   }
 
+  const isWebsite = (s: Source) => s.type === "website" || s.type === "sitemap";
+  // The last one goes with the website itself, on the Websites page.
+  const canRemoveWebsites = sources.filter(isWebsite).length > 1;
+
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Sources</h1>
+        <h1 className="text-2xl font-bold text-gray-900">Content</h1>
         <p className="mt-1 text-sm text-gray-600">
-          Active project: <code className="font-mono">{projectId}</code>
+          What your chat answers from: your website and any documents you add.
         </p>
       </div>
 
-      {/* AI provider / API key (Bring Your Own Key) */}
-      <AiSettings projectId={projectId} />
-
-      {/* Section A — add website / sitemap */}
-      <Card>
-        <h2 className="mb-4 text-lg font-semibold text-gray-900">
-          Add website / sitemap source
-        </h2>
-        <form onSubmit={handleAddSource} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">
-                Type
-              </label>
-              <Select
-                value={type}
-                onChange={(e) =>
-                  setType(e.target.value as "website" | "sitemap")
-                }
-              >
-                <option value="website">website</option>
-                <option value="sitemap">sitemap</option>
-              </Select>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-sm font-medium text-gray-700">
-                URL <span className="text-red-500">*</span>
-              </label>
-              <Input
-                type="url"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://example.com"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">
-              Title <span className="text-gray-400">(optional)</span>
-            </label>
-            <Input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Marketing site"
-            />
-          </div>
-          {sourceMsg && (
-            <StatusMessage kind={sourceMsg.kind}>
-              {sourceMsg.text}
-            </StatusMessage>
-          )}
-          <Button type="submit" disabled={addingSource}>
-            {addingSource ? "Adding…" : "Add source"}
-          </Button>
-        </form>
-      </Card>
-
-      {/* Section B — upload document */}
       <Card>
         <h2 className="mb-4 text-lg font-semibold text-gray-900">
           Upload document
@@ -323,7 +227,7 @@ export default function SourcesPage() {
               {uploadMsg.text}
             </StatusMessage>
           )}
-          <Button type="submit" disabled={uploading}>
+          <Button type="submit" disabled={uploading || !account?.verified}>
             {uploading ? "Uploading…" : "Upload"}
           </Button>
         </form>
@@ -347,7 +251,7 @@ export default function SourcesPage() {
         )}
         {!loading && !loadError && sources.length === 0 && (
           <p className="text-sm text-gray-500">
-            No sources yet. Add one above.
+            Nothing yet.
           </p>
         )}
 
@@ -368,8 +272,7 @@ export default function SourcesPage() {
               <tbody className="divide-y divide-gray-100">
                 {sources.map((s) => {
                   const latest = s.crawlJobs?.[0];
-                  const crawlable =
-                    s.type === "website" || s.type === "sitemap";
+                  const crawlable = isWebsite(s);
                   return (
                     <tr key={s.id} className="align-top">
                       <td className="px-4 py-3 text-gray-900">
@@ -417,7 +320,7 @@ export default function SourcesPage() {
                             >
                               {crawlingId === s.id
                                 ? "Starting…"
-                                : "Crawl / Re-index"}
+                                : "Read again"}
                             </Button>
                           ) : (
                             <span className="text-xs text-gray-400">
@@ -446,13 +349,15 @@ export default function SourcesPage() {
                               </Button>
                             </>
                           ) : (
-                            <Button
-                              variant="ghost"
-                              onClick={() => setConfirmingId(s.id)}
-                              className="text-red-600 hover:bg-red-50"
-                            >
-                              Remove
-                            </Button>
+                            (!crawlable || canRemoveWebsites) && (
+                              <Button
+                                variant="ghost"
+                                onClick={() => setConfirmingId(s.id)}
+                                className="text-red-600 hover:bg-red-50"
+                              >
+                                Remove
+                              </Button>
+                            )
                           )}
                         </div>
                         {confirmingId === s.id && (

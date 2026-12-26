@@ -25,28 +25,22 @@ instead of inventing an answer.
 - **You stop answering the same questions** over and over.
 - **No wrong answers.** It only speaks from your real content, with sources.
 - **One line to install.** Paste a single tag and it shows up on your site.
-- **You're in control of cost.** You plug in your own AI key (there's a free
-  option), so you're never locked into someone else's bill.
+- **Nothing technical to set up.** No AI account or key needed.
 
 ---
 
 ## How it works, in 3 steps
 
-### 1. Teach it
-In a simple admin dashboard you:
-- paste your **website link**, and/or
-- upload **documents** (PDF, Word, text, Markdown).
+### 1. Add your website
+Type your website's address. That's the whole form.
 
-It reads the pages, throws away the clutter (menus, footers, popups), and
-remembers the real content by **meaning** — not just keywords.
+### 2. Let it read
+It reads your pages, throws away the clutter (menus, footers, popups), and
+remembers the real content by **meaning** — not just keywords. You can watch it
+work, and add **documents** (PDF, Word, text, Markdown) if you like.
 
-### 2. Connect your AI key
-You paste your own **AI API key** once per project. There's a **free Google
-Gemini** option, or you can use OpenAI and similar services. Your key is stored
-**encrypted** and is never shown to visitors.
-
-### 3. Install the bubble
-Add one line to your site:
+### 3. Copy the code
+Try the chat right there, then paste one line into your site:
 
 ```html
 <script src="https://YOUR_DOMAIN/widget.js" data-project-id="YOUR_ID"></script>
@@ -71,8 +65,6 @@ next person gets an instant answer. The knowledge base improves itself over time
   forms. No hidden lead capture anywhere.
 - It **never invents** facts, prices, or promises. If your content doesn't say
   it, the bubble won't claim it.
-- It **keeps your AI key private** — keys live on your server, never in the
-  visitor's browser.
 - For sensitive topics (legal, billing, account-specific), it politely points
   people to contact you directly.
 
@@ -86,11 +78,22 @@ next person gets an instant answer. The knowledge base improves itself over time
 
 ---
 
-## What you need to run it
+## Plans
+
+| | Free | Basic | Enterprise |
+|---|---|---|---|
+| Questions a month | 10 | 2,000 | Unlimited (fair use) |
+| Pages it can learn | 50 | 1,000 | 10,000 |
+| Websites | 1 | 3 | Unlimited |
+
+---
+
+## What you need to run the service
 
 - A place to host a web app (it's built with Next.js).
 - A PostgreSQL database (with the free `pgvector` add-on for the "memory").
-- An AI API key — the **free Gemini tier** is enough to start.
+- One AI API key, used for all customers.
+- An email service (Resend) to confirm new customers' addresses.
 
 Full setup steps are in the [README](README.md).
 
@@ -98,16 +101,12 @@ Full setup steps are in the [README](README.md).
 
 ## The honest limitations (today)
 
-- The admin dashboard has **no login yet** — add one before going public.
-- It reads normal web pages; pages that build themselves entirely with
-  JavaScript may not be fully read.
-- Free AI tiers have **rate limits** and can change.
-
-These are noted so you know exactly what you're getting — an MVP that works
-end-to-end, ready to grow.
+- Paid plans can't be bought online yet.
+- There's no password reset yet.
+- Very large websites take a long time to read.
 
 ---
 
 *Short version: it reads your site and documents, answers visitors from that
 knowledge with sources, fills gaps by reading your live site on the fly, and
-never makes things up or collects personal data — using an AI key you control.*
+never makes things up or collects personal data.*

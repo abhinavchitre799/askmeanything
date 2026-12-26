@@ -115,9 +115,9 @@ export default function ConversationsPage() {
       <Card>
         <h1 className="text-xl font-bold text-gray-900">Conversations</h1>
         <p className="mt-2 text-sm text-gray-600">
-          No project selected. Please{" "}
+          No website selected. Please{" "}
           <Link href="/admin" className="text-indigo-600 underline">
-            pick a project on the Projects page
+            add or pick one on the Websites page
           </Link>{" "}
           first.
         </p>
@@ -131,7 +131,7 @@ export default function ConversationsPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Conversations</h1>
           <p className="mt-1 text-sm text-gray-600">
-            Active project: <code className="font-mono">{projectId}</code>
+            What visitors asked, and how your chat answered.
           </p>
         </div>
         <Button variant="secondary" onClick={loadList} disabled={loading}>

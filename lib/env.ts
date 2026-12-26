@@ -32,8 +32,10 @@ export function getDatabaseUrl(): string {
   return required("DATABASE_URL");
 }
 
+/** Public address of this app, used in emailed links. */
 export function getAppUrl(): string {
-  return process.env.APP_URL?.trim() || "http://localhost:3000";
+  const url = optionalString("AUTH_URL") ?? optionalString("APP_URL");
+  return (url ?? "http://localhost:3000").replace(/\/+$/, "");
 }
 
 function optionalString(name: string): string | undefined {
@@ -41,16 +43,14 @@ function optionalString(name: string): string | undefined {
   return v ? v : undefined;
 }
 
-/** Vector dimension for the env fallback config. */
+/** Vector dimension requested from the embedding model. */
 export function getEmbeddingDimension(): number {
   return optionalNumber("EMBEDDING_DIMENSION", 768);
 }
 
 /**
- * Optional global LLM config built from environment variables. This is only a
- * FALLBACK for local development; the primary path is per-project credentials
- * (Bring Your Own Key) stored in the database. Returns null when env is not
- * fully configured — it never throws, because a missing fallback is normal.
+ * The AI provider every customer's website uses, from environment variables.
+ * Returns null (never throws) when not fully configured.
  */
 export function getEnvLlmConfig(): LlmConfig | null {
   const provider = optionalString("LLM_PROVIDER");
@@ -82,11 +82,6 @@ export function getEnvLlmConfig(): LlmConfig | null {
     };
   }
   return null;
-}
-
-/** Max pages a single crawl job will fetch (MVP safety limit). */
-export function getCrawlMaxPages(): number {
-  return optionalNumber("CRAWL_MAX_PAGES", 50);
 }
 
 /**
@@ -122,4 +117,12 @@ export function getLiveCrawlMaxPages(): number {
  */
 export function getRetrievalMinSimilarity(): number {
   return optionalNumber("RETRIEVAL_MIN_SIMILARITY", 0.3);
+}
+
+/**
+ * Whether crawls may open pages in a headless browser, for sites built with
+ * JavaScript. Off unless asked for: it needs a server with about 2 GB of memory.
+ */
+export function isJavaScriptRenderingEnabled(): boolean {
+  return optionalString("RENDER_JAVASCRIPT") === "true";
 }

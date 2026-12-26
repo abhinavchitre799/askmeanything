@@ -5,8 +5,8 @@ export default function HomePage() {
     <main className="mx-auto max-w-2xl px-6 py-16">
       <h1 className="text-3xl font-bold">AskMeAnything</h1>
       <p className="mt-3 text-gray-600">
-        Embeddable AI website Q&amp;A widget. Build a knowledge base from your
-        website and uploaded documents, then let visitors ask questions.
+        Add your website, copy one line of code, and a chat answers your
+        visitors&apos; questions from your own pages.
       </p>
       <div className="mt-8">
         <Link

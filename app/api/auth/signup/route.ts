@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { ok, fail, safeMessage, tooManyRequests } from "@/lib/http";
 import { LIMITS, clientIp, hitAll } from "@/lib/rateLimit";
+import { sendVerificationEmail } from "@/lib/email";
 import { signupSchema, formatZodError } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -47,6 +48,12 @@ export async function POST(req: NextRequest) {
         },
       });
     });
+
+    // In the background: the account is fine without it, and the dashboard
+    // offers to send another.
+    void sendVerificationEmail(user).catch((err) =>
+      console.error("[signup] Could not send the verification email", err)
+    );
 
     return ok({ id: user.id, email: user.email }, 201);
   } catch (err) {

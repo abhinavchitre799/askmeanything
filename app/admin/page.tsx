@@ -10,36 +10,36 @@ import {
   StatusMessage,
 } from "@/components/admin/ui";
 import { useSelectedProject } from "@/components/admin/ProjectContext";
-import { SetupChecklist } from "@/components/admin/SetupChecklist";
+import { isUsedUp, useAccount } from "@/components/admin/AccountContext";
+import { UsageSummary } from "@/components/admin/UsageSummary";
+import { WebsiteSetup } from "@/components/admin/WebsiteSetup";
 
-type Project = {
+type Website = {
   id: string;
   name: string;
   domain: string | null;
-  createdAt: string;
-  _count?: { sources: number; documents: number };
 };
 
-export default function ProjectsPage() {
+export default function WebsitesPage() {
   const { projectId, setProjectId } = useSelectedProject();
+  const { account, refreshAccount } = useAccount();
 
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [websites, setWebsites] = useState<Website[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [name, setName] = useState("");
-  const [domain, setDomain] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [url, setUrl] = useState("");
+  const [adding, setAdding] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
 
-  // Id of the project whose Delete button is "armed". Deleting is irreversible
+  // Id of the website whose Delete button is "armed". Deleting is irreversible
   // and breaks any widget already embedded on a live site, so it takes two
   // deliberate clicks rather than one.
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  // Project whose domain is being edited, and the text typed so far.
+  // Website whose domain is being edited, and the text typed so far.
   const [editing, setEditing] = useState<{ id: string; domain: string } | null>(
     null
   );
@@ -50,8 +50,8 @@ export default function ProjectsPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const data = (await api.get("/api/projects")) as Project[];
-      setProjects(data);
+      const data = (await api.get("/api/projects")) as Website[];
+      setWebsites(data);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Failed to load");
     } finally {
@@ -63,28 +63,31 @@ export default function ProjectsPage() {
     load();
   }, [load]);
 
-  async function handleCreate(e: React.FormEvent) {
+  const selected =
+    websites.find((w) => w.id === projectId) ?? websites[0] ?? null;
+
+  // Other pages use the shared selection, so keep it on what's shown here.
+  useEffect(() => {
+    if (selected && selected.id !== projectId) setProjectId(selected.id);
+  }, [selected, projectId, setProjectId]);
+
+  async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
     setFormSuccess(null);
-    if (!name.trim()) {
-      setFormError("Name is required.");
-      return;
-    }
-    setCreating(true);
+    setAdding(true);
     try {
-      const created = (await api.post("/api/projects", {
-        name: name.trim(),
-        domain: domain.trim() || undefined,
-      })) as Project;
-      setName("");
-      setDomain("");
-      setFormSuccess(`Created project "${created.name}".`);
+      const added = (await api.post("/api/websites", {
+        url: url.trim(),
+      })) as Website;
+      setUrl("");
       await load();
+      setProjectId(added.id);
+      await refreshAccount();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Failed to create");
+      setFormError(err instanceof Error ? err.message : "Failed to add");
     } finally {
-      setCreating(false);
+      setAdding(false);
     }
   }
 
@@ -106,17 +109,18 @@ export default function ProjectsPage() {
     }
   }
 
-  async function handleDelete(p: Project) {
+  async function handleDelete(p: Website) {
     setFormError(null);
     setFormSuccess(null);
     setDeletingId(p.id);
     try {
       await api.del(`/api/projects/${p.id}`);
-      // Drop the selection if we just deleted the active project, otherwise
+      // Drop the selection if we just deleted the active website, otherwise
       // the rest of the admin keeps pointing at an id that no longer exists.
       if (projectId === p.id) setProjectId(null);
-      setFormSuccess(`Deleted project "${p.name}".`);
+      setFormSuccess(`Deleted ${p.name}.`);
       await load();
+      await refreshAccount();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Failed to delete");
     } finally {
@@ -125,101 +129,82 @@ export default function ProjectsPage() {
     }
   }
 
+  const atLimit = account !== null && isUsedUp(account.websites);
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Projects</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Create a project, then select one as the active project for the{" "}
-          <Link href="/admin/sources" className="text-indigo-600 underline">
-            Sources
-          </Link>{" "}
-          and{" "}
-          <Link
-            href="/admin/conversations"
-            className="text-indigo-600 underline"
-          >
-            Conversations
-          </Link>{" "}
-          pages.
-        </p>
-      </div>
+      <h1 className="text-2xl font-bold text-gray-900">Websites</h1>
 
-      {/* Create form */}
-      <Card>
-        <h2 className="mb-4 text-lg font-semibold text-gray-900">
-          Create a project
-        </h2>
-        <form onSubmit={handleCreate} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">
-                Name <span className="text-red-500">*</span>
-              </label>
+      {!atLimit && (
+        <Card>
+          <form onSubmit={handleAdd}>
+            <label
+              htmlFor="website"
+              className="block text-lg font-semibold text-gray-900"
+            >
+              Add your website
+            </label>
+            <p className="mt-1 text-sm text-gray-600">
+              We&apos;ll read its pages, then give you the code for your chat.
+            </p>
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row">
               <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="My Company Docs"
+                id="website"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="example.com"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
                 required
               />
+              <Button
+                type="submit"
+                disabled={adding || !account?.verified}
+                className="shrink-0"
+              >
+                {adding ? "Checking…" : "Add website"}
+              </Button>
             </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">
-                Domain <span className="text-gray-400">(optional)</span>
-              </label>
-              <Input
-                value={domain}
-                onChange={(e) => setDomain(e.target.value)}
-                placeholder="example.com"
-              />
-              <p className="mt-1 text-xs text-gray-500">
-                The chat only works on this website and its subdomains. Leave
-                blank to allow any site.
-              </p>
-            </div>
-          </div>
-          {formError && <StatusMessage kind="error">{formError}</StatusMessage>}
-          {formSuccess && (
-            <StatusMessage kind="success">{formSuccess}</StatusMessage>
-          )}
-          <Button type="submit" disabled={creating}>
-            {creating ? "Creating…" : "Create project"}
-          </Button>
-        </form>
-      </Card>
+          </form>
+        </Card>
+      )}
+      {formError && <StatusMessage kind="error">{formError}</StatusMessage>}
+      {formSuccess && (
+        <StatusMessage kind="success">{formSuccess}</StatusMessage>
+      )}
 
-      {/* Setup progress + embed code for the active project */}
-      {projectId && <SetupChecklist key={projectId} projectId={projectId} />}
+      {selected && (
+        <WebsiteSetup
+          key={selected.id}
+          projectId={selected.id}
+          name={selected.name}
+        />
+      )}
 
-      {/* List */}
+      <UsageSummary />
+
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-gray-900">
-            Existing projects
-          </h2>
-          <Button variant="secondary" onClick={load} disabled={loading}>
-            {loading ? "Refreshing…" : "Refresh"}
-          </Button>
-        </div>
+        <h2 className="text-lg font-semibold text-gray-900">Your websites</h2>
 
         {loadError && <StatusMessage kind="error">{loadError}</StatusMessage>}
-        {loading && projects.length === 0 && (
-          <p className="text-sm text-gray-500">Loading projects…</p>
+        {loading && websites.length === 0 && (
+          <p className="text-sm text-gray-500">Loading…</p>
         )}
-        {!loading && !loadError && projects.length === 0 && (
+        {!loading && !loadError && websites.length === 0 && (
           <p className="text-sm text-gray-500">
-            No projects yet. Create one above.
+            None yet. Add your first one above.
           </p>
         )}
 
         <div className="grid gap-3 sm:grid-cols-2">
-          {projects.map((p) => {
-            const selected = p.id === projectId;
+          {websites.map((p) => {
+            const isSelected = p.id === selected?.id;
             return (
               <Card
                 key={p.id}
                 className={
-                  selected ? "ring-2 ring-indigo-500" : "hover:border-gray-300"
+                  isSelected ? "ring-2 ring-indigo-500" : "hover:border-gray-300"
                 }
               >
                 <div className="flex items-start justify-between gap-3">
@@ -228,12 +213,14 @@ export default function ProjectsPage() {
                       {p.name}
                     </h3>
                     <p className="truncate text-sm text-gray-500">
-                      {p.domain || "no domain"}
+                      {p.domain
+                        ? `Chat allowed on ${p.domain}`
+                        : "Chat allowed on any website"}
                     </p>
                   </div>
-                  {selected && (
+                  {isSelected && (
                     <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                      Selected
+                      Showing
                     </span>
                   )}
                 </div>
@@ -261,40 +248,24 @@ export default function ProjectsPage() {
                   </form>
                 )}
 
-                <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600">
-                  <div>
-                    <span className="font-medium text-gray-900">
-                      {p._count?.sources ?? 0}
-                    </span>{" "}
-                    sources
-                  </div>
-                  <div>
-                    <span className="font-medium text-gray-900">
-                      {p._count?.documents ?? 0}
-                    </span>{" "}
-                    documents
-                  </div>
-                  <div>
-                    {new Date(p.createdAt).toLocaleDateString()}
-                  </div>
-                </dl>
-
-                <p className="mt-3 truncate font-mono text-xs text-gray-400">
-                  {p.id}
-                </p>
-
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Button
-                    variant={selected ? "secondary" : "primary"}
+                    variant={isSelected ? "secondary" : "primary"}
                     onClick={() => setProjectId(p.id)}
-                    disabled={selected}
+                    disabled={isSelected}
                   >
-                    {selected ? "Active" : "Select"}
+                    {isSelected ? "Showing" : "Show"}
                   </Button>
-                  <Link href="/admin/sources">
-                    <Button variant="ghost">Sources</Button>
+                  <Link
+                    href="/admin/sources"
+                    onClick={() => setProjectId(p.id)}
+                  >
+                    <Button variant="ghost">Content</Button>
                   </Link>
-                  <Link href="/admin/conversations">
+                  <Link
+                    href="/admin/conversations"
+                    onClick={() => setProjectId(p.id)}
+                  >
                     <Button variant="ghost">Conversations</Button>
                   </Link>
 
@@ -339,8 +310,7 @@ export default function ProjectsPage() {
 
                 {confirmingId === p.id && (
                   <p className="mt-2 text-xs text-red-700">
-                    Deletes this project, its sources, indexed content and
-                    conversations. The chat box will stop working on any site
+                    Deletes this website&apos;s content and conversations. The chat box will stop working on any site
                     where it&apos;s already installed. This cannot be undone.
                   </p>
                 )}

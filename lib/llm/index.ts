@@ -1,10 +1,8 @@
 /**
  * Provider-agnostic entry point.
  *
- * Application code resolves an LlmClient FOR A PROJECT — it never imports a
- * concrete provider and never reads credentials directly. Credentials are
- * Bring-Your-Own-Key: stored per project (encrypted) and resolved here, with
- * the global env config as an optional local-dev fallback.
+ * Application code resolves an LlmClient for a project; it never imports a
+ * concrete provider and never reads credentials directly.
  */
 
 import { prisma } from "@/lib/prisma";
@@ -33,15 +31,17 @@ export function buildLlmClient(config: LlmConfig): LlmClient {
 }
 
 /**
- * Resolve the effective LLM config for a project: the project's stored
- * Bring-Your-Own-Key settings if present, otherwise the global env fallback.
- * Throws a clear LlmError when neither is configured.
+ * Resolve the LLM config for a project: the server's own key, shared by every
+ * customer. Projects created when customers brought their own key still work
+ * from that stored key on a server that has none configured.
  */
 export async function resolveLlmConfig(projectId: string): Promise<LlmConfig> {
+  const shared = getEnvLlmConfig();
+  if (shared) return shared;
+
   const stored = await prisma.projectLlmConfig.findUnique({
     where: { projectId },
   });
-
   if (stored) {
     const apiKey = decryptSecret(stored.apiKeyEncrypted);
     if (stored.provider === "google-gemini") {
@@ -64,13 +64,9 @@ export async function resolveLlmConfig(projectId: string): Promise<LlmConfig> {
     }
   }
 
-  const envConfig = getEnvLlmConfig();
-  if (envConfig) return envConfig;
-
   throw new LlmError(
     "missing_config",
-    "This project has no AI provider configured. Add an API key in the admin " +
-      "(Sources → AI settings), or set a global provider in the environment."
+    "No AI provider is configured. Set LLM_PROVIDER and its key (see .env.example)."
   );
 }
 

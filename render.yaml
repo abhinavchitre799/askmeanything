@@ -22,6 +22,19 @@ services:
       # Set by Render's edge; visitors can't fake it (used for rate limits).
       - key: CLIENT_IP_HEADER
         value: cf-connecting-ip
+      - key: LLM_PROVIDER
+        value: google-gemini
+      - key: GOOGLE_GEMINI_CHAT_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GOOGLE_GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-001
+      - key: GOOGLE_GEMINI_API_KEY
+        sync: false
+      # New customers can't confirm their email without these two.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
       - key: AUTH_SECRET
         generateValue: true
       # Back this up: saved AI keys can't be read without it.

@@ -4,6 +4,8 @@ import { ok, fail, safeMessage, tooManyRequests } from "@/lib/http";
 import { LIMITS, hitAll } from "@/lib/rateLimit";
 import { extractTextFromUpload, ingestText } from "@/lib/documents";
 import { assertProjectInOrg, withOrgAuth } from "@/lib/orgScope";
+import { UPLOADS_USED_UP, consume, refund } from "@/lib/usage";
+import { UNVERIFIED_MESSAGE, isOrgVerified } from "@/lib/verification";
 
 export const runtime = "nodejs";
 
@@ -20,6 +22,10 @@ export const POST = withOrgAuth(async (req: NextRequest, _ctx, organizationId) =
       { key: `uploadPerOrg:${organizationId}`, rule: LIMITS.uploadPerOrg },
     ]);
     if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
+
+    if (!(await isOrgVerified(organizationId))) {
+      return fail(UNVERIFIED_MESSAGE, 403);
+    }
 
     // Reject on the declared size before buffering the body (allowing for
     // multipart overhead), then on the file's real size below.
@@ -43,74 +49,86 @@ export const POST = withOrgAuth(async (req: NextRequest, _ctx, organizationId) =
       return fail("Project not found", 404);
     }
 
-    // One Source per upload for the MVP.
-    const source = await prisma.source.create({
-      data: {
-        projectId,
-        type: "upload",
-        title: file.name,
-        status: "ready",
-        lastSyncedAt: new Date(),
-      },
-      select: { id: true },
-    });
-
-    const buffer = Buffer.from(await file.arrayBuffer());
-
-    let text: string;
-    try {
-      text = await extractTextFromUpload({
-        fileName: file.name,
-        mimeType: file.type,
-        buffer,
-      });
-    } catch (err) {
-      // Extraction failures are client-fixable (bad/unsupported file) -> 400.
-      await prisma.source
-        .update({ where: { id: source.id }, data: { status: "error" } })
-        .catch(() => {});
-      return fail(safeMessage(err), 400);
+    if (!(await consume(organizationId, "uploads"))) {
+      return fail(UPLOADS_USED_UP, 403);
     }
-
-    if (!text.trim()) {
-      await prisma.source
-        .update({ where: { id: source.id }, data: { status: "error" } })
-        .catch(() => {});
-      return fail("No text could be extracted", 400);
-    }
-
-    let ingested: Awaited<ReturnType<typeof ingestText>>;
-    try {
-      ingested = await ingestText({
-        projectId,
-        sourceId: source.id,
-        title: file.name,
-        url: null,
-        fileName: file.name,
-        text,
-      });
-    } catch (err) {
-      await prisma.source
-        .update({ where: { id: source.id }, data: { status: "error" } })
-        .catch(() => {});
-      throw err;
-    }
-    const { documentId, chunkCount } = ingested;
-
-    if (ingested.duplicate) {
-      // The content belongs to an earlier source. Keeping a second row would
-      // look indexed, but lose its content if the first one were removed.
-      await prisma.source.delete({ where: { id: source.id } });
-      return fail("This content is already in the knowledge base.", 409);
-    }
-
-    await prisma.source.update({
-      where: { id: source.id },
-      data: { status: "ready", lastSyncedAt: new Date() },
-    });
-
-    return ok({ sourceId: source.id, documentId, chunkCount }, 201);
+    const res = await addFile(projectId, file).catch((err) =>
+      fail(safeMessage(err), 500)
+    );
+    if (!res.ok) await refund(organizationId, "uploads");
+    return res;
   } catch (err) {
     return fail(safeMessage(err), 500);
   }
 });
+
+/** Extract a file's text and add it to the project's knowledge base. */
+async function addFile(projectId: string, file: File) {
+  // One Source per upload for the MVP.
+  const source = await prisma.source.create({
+    data: {
+      projectId,
+      type: "upload",
+      title: file.name,
+      status: "ready",
+      lastSyncedAt: new Date(),
+    },
+    select: { id: true },
+  });
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+
+  let text: string;
+  try {
+    text = await extractTextFromUpload({
+      fileName: file.name,
+      mimeType: file.type,
+      buffer,
+    });
+  } catch (err) {
+    // Extraction failures are client-fixable (bad/unsupported file) -> 400.
+    await prisma.source
+      .update({ where: { id: source.id }, data: { status: "error" } })
+      .catch(() => {});
+    return fail(safeMessage(err), 400);
+  }
+
+  if (!text.trim()) {
+    await prisma.source
+      .update({ where: { id: source.id }, data: { status: "error" } })
+      .catch(() => {});
+    return fail("No text could be extracted", 400);
+  }
+
+  let ingested: Awaited<ReturnType<typeof ingestText>>;
+  try {
+    ingested = await ingestText({
+      projectId,
+      sourceId: source.id,
+      title: file.name,
+      url: null,
+      fileName: file.name,
+      text,
+    });
+  } catch (err) {
+    await prisma.source
+      .update({ where: { id: source.id }, data: { status: "error" } })
+      .catch(() => {});
+    throw err;
+  }
+  const { documentId, chunkCount } = ingested;
+
+  if (ingested.duplicate) {
+    // The content belongs to an earlier source. Keeping a second row would
+    // look indexed, but lose its content if the first one were removed.
+    await prisma.source.delete({ where: { id: source.id } });
+    return fail("This content is already in the knowledge base.", 409);
+  }
+
+  await prisma.source.update({
+    where: { id: source.id },
+    data: { status: "ready", lastSyncedAt: new Date() },
+  });
+
+  return ok({ sourceId: source.id, documentId, chunkCount }, 201);
+}

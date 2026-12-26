@@ -15,10 +15,11 @@ on demand** to look for the answer, indexes what it finds, and tries again.
 
 ## What it does
 
-- **Admin dashboard** — create projects, add a website/sitemap, upload docs,
-  trigger crawls, and view indexed sources and visitor conversations.
+- **Admin dashboard** — add a website by its address, watch it being read, try
+  the chat, copy the embed code, upload docs and view conversations.
 - **Website ingestion** — sitemap parsing or same-domain BFS crawling, clean
-  text extraction (boilerplate stripped), chunking, and embeddings.
+  text extraction (boilerplate stripped), a headless browser for pages built with
+  JavaScript, chunking, and embeddings.
 - **Document ingestion** — TXT, Markdown, PDF, and DOCX uploads.
 - **Vector search** — pgvector cosine similarity, strictly scoped per project.
 - **Grounded answers** — a strict, provider-agnostic system prompt that refuses
@@ -26,6 +27,8 @@ on demand** to look for the answer, indexes what it finds, and tries again.
 - **Live-crawl fallback** — when retrieval comes up empty, crawl the project's
   website on the fly, index it, and retry.
 - **Embeddable widget** — vanilla JS, Shadow-DOM isolated, no React on the host.
+- **Plans** — free, basic and enterprise limits per organization
+  (`lib/usage.ts`).
 - **No lead capture** — by design. See [No lead capture](#no-lead-capture).
 
 ## Tech stack
@@ -35,7 +38,7 @@ on demand** to look for the answer, indexes what it finds, and tries again.
 - PostgreSQL + [pgvector](https://github.com/pgvector/pgvector)
 - Prisma ORM
 - Tailwind CSS
-- Cheerio for static HTML extraction (Playwright intentionally not used for MVP)
+- Cheerio for HTML extraction, headless Chromium for JavaScript pages
 - `fetch`-based LLM clients — **no provider SDKs**
 - esbuild to bundle the standalone widget
 
@@ -45,7 +48,7 @@ on demand** to look for the answer, indexes what it finds, and tries again.
 
 ### 1. Prerequisites
 
-- Node.js 18+ (tested on 22)
+- Node.js 22.17+
 - PostgreSQL 14+ with the `vector` extension available
 
 ### 2. Install
@@ -105,30 +108,27 @@ npm run dev                   # http://localhost:3000
 DATABASE_URL=                 # postgres connection string
 APP_URL=                      # e.g. http://localhost:3000
 
-# Encrypts per-project API keys at rest. REQUIRED in production.
-APP_ENCRYPTION_KEY=           # openssl rand -hex 32
-
-# Signs/encrypts NextAuth session JWTs. REQUIRED.
+# Signs/encrypts NextAuth session JWTs and email confirmation links. REQUIRED.
 AUTH_SECRET=                  # openssl rand -base64 32
 
-# --- Global LLM provider: OPTIONAL local-dev fallback only ---
-# Primary path is per-project Bring Your Own Key set in the admin UI.
-LLM_PROVIDER=                 # "" | "openai-compatible" | "google-gemini"
+# AI provider used for every customer. REQUIRED.
+LLM_PROVIDER=                 # "openai-compatible" | "google-gemini"
 
-# OpenAI-compatible provider (fallback)
+GOOGLE_GEMINI_API_KEY=
+GOOGLE_GEMINI_CHAT_MODEL=
+GOOGLE_GEMINI_EMBEDDING_MODEL=
+
 LLM_API_BASE_URL=
 LLM_API_KEY=
 LLM_CHAT_MODEL=
 LLM_EMBEDDING_MODEL=
 
-# Google Gemini provider (fallback)
-GOOGLE_GEMINI_API_KEY=
-GOOGLE_GEMINI_CHAT_MODEL=
-GOOGLE_GEMINI_EMBEDDING_MODEL=
+# Sends confirmation emails (https://resend.com). REQUIRED in production.
+RESEND_API_KEY=
+EMAIL_FROM=                   # on a domain verified with Resend
 
 # Optional tuning
 EMBEDDING_DIMENSION=768       # must match your embedding model + the migration
-CRAWL_MAX_PAGES=50            # max pages per full crawl job
 LIVE_CRAWL_FALLBACK=true      # crawl the site on demand when the KB can't answer
 LIVE_CRAWL_MAX_PAGES=5        # pages fetched during a live fallback
 RETRIEVAL_MIN_SIMILARITY=0.3  # below this, the KB is "insufficient" -> fallback
@@ -139,105 +139,75 @@ exposed to the browser or the widget.
 
 ---
 
-## Bring Your Own API key (per project)
+## The AI key
 
-**Each project supplies its own LLM API key** — the app never ships a shared key
-and never pays for anyone's usage. This is the intended model for a public /
-multi-tenant deployment.
+**One server-wide key answers for every customer**, so whoever runs the app pays
+for all usage. Customers never see or enter a key. Set `LLM_PROVIDER` and its
+variables:
 
-How it works:
+- **Google Gemini**: create a key at <https://aistudio.google.com/apikey> and use
+  e.g. `gemini-2.5-flash` for chat and `gemini-embedding-001` for embeddings.
+  Free tiers are rate-limited, so use a paid key in production.
+- **OpenAI-compatible**: anything exposing `/chat/completions` and `/embeddings`
+  (OpenAI, Together, Groq, OpenRouter, Ollama, …). Set the base URL, key and
+  models.
 
-- In the admin, open **Sources → "AI provider & API key"** for the selected
-  project. Choose a provider, paste your key, set the chat + embedding models,
-  and save.
-- The key is **encrypted at rest** (AES-256-GCM, see `lib/crypto.ts`) using
-  `APP_ENCRYPTION_KEY`, stored in the `ProjectLlmConfig` table, and **never
-  returned to the browser** — the admin only sees a masked hint like
-  `••••••••cTyo`. All LLM calls happen server-side.
-- At request time the app resolves the project's stored config; the global env
-  variables are only a **fallback for local dev** when a project has no key.
-- The embedding column is dimensionless, so different projects can use different
-  embedding models (Gemini 768-dim, OpenAI 1536-dim, …) in the same database.
-  Changing a project's embedding model clears its indexed content so it
-  re-indexes consistently (the admin warns you).
+Pick the embedding model before launch: vectors from different models can't be
+compared, so after changing it every website has to be read again.
 
-> Set `APP_ENCRYPTION_KEY` (e.g. `openssl rand -hex 32`) before storing real
-> keys in production. Without it, an insecure dev key is used and a warning is
-> logged.
+Projects created when customers brought their own key still work from that
+(encrypted) key, but only on a server with no shared key set.
 
-### Using the free Google Gemini tier
+## Plans and limits
 
-1. Create a free key at <https://aistudio.google.com/apikey>.
-2. In the project's **AI provider & API key** form choose **Google Gemini**,
-   paste the key, and use models like chat `gemini-2.5-flash`, embedding
-   `gemini-embedding-001` (768-dim).
+Limits per organization live in one table, `PLANS` in `lib/usage.ts`:
 
-> Free tiers are **rate-limited and may change** without notice, and a brand-new
-> key's Google Cloud project can occasionally need a moment (or a fresh project)
-> before generation quota is active. Model names are read from config, never
-> hardcoded, so you can swap them anytime.
+| | Free | Basic | Enterprise |
+|---|---|---|---|
+| Questions a month | 10 | 2,000 | unlimited |
+| Pages in the knowledge base | 50 | 1,000 | 10,000 |
+| Websites | 1 | 3 | unlimited |
+| Website reads a month | 5 | 30 | 300 |
+| Uploads a month | 5 | 100 | 1,000 |
 
-### Using an OpenAI-compatible provider
+- Months are calendar months in UTC. Test-chat questions count; questions that
+  fail on our side are given back.
+- When questions run out, visitors are told the chat isn't available, and the
+  owner sees why in the dashboard.
+- Enterprise is never cut off. Past 25,000 questions in a month the server logs
+  one `[usage] FAIR USE` warning.
 
-Works with OpenAI, Together, Groq, OpenRouter, Ollama, LM Studio, etc. — anything
-exposing `/chat/completions` and `/embeddings`. In the form choose
-**OpenAI-compatible** and set the base URL (e.g. `https://api.openai.com/v1`),
-key, chat model (`gpt-4o-mini`), embedding model (`text-embedding-3-small`), and
-dimension (`1536`).
-
-Switching providers is **config-only** — no application code changes. The entire
-app depends on the generic interface in `lib/llm/types.ts`; the concrete client
-is built from each project's resolved config in `lib/llm/index.ts`.
-
-### Optional: a global fallback key (local dev only)
-
-For quick local testing you can set a single global provider in `.env` instead
-of configuring each project (used only when a project has no key of its own):
-
-```bash
-LLM_PROVIDER="google-gemini"          # or "openai-compatible"
-GOOGLE_GEMINI_API_KEY="..."
-GOOGLE_GEMINI_CHAT_MODEL="gemini-2.5-flash"
-GOOGLE_GEMINI_EMBEDDING_MODEL="gemini-embedding-001"
-# OpenAI-compatible equivalents:
-# LLM_API_BASE_URL / LLM_API_KEY / LLM_CHAT_MODEL / LLM_EMBEDDING_MODEL
-```
-
-In a shared/public deployment, leave these blank so every project must bring its
-own key.
+There is no billing yet. To change a customer's plan, set `Organization.plan` to
+`free`, `basic` or `enterprise` in the database.
 
 ---
 
 ## How to use it
 
-### Sign up and create a project
+### Add a website
 
-1. Open <http://localhost:3000/signup> and create an account (email, password,
-   organization name). You're redirected to `/admin`, signed in.
-2. Under **Projects**, enter a name and (optionally) your site's domain, e.g.
-   `example.com`. The domain is used as a seed for the live-crawl fallback.
-3. Click **Select** on the project to make it active for the other pages.
+1. Sign up at <http://localhost:3000/signup> and confirm your email. Without
+   Resend configured, `npm run dev` prints the link in the terminal.
+2. Under **Websites**, type your address and choose **Add website**. Its name and
+   the domain the chat is allowed on come from the address, and reading starts
+   straight away.
+3. When it's done, try the chat and copy the embed code. If the site couldn't be
+   read, or has very little text, the page says why.
 
-### Crawl a website
-
-1. Go to **Sources**.
-2. Under *Add website / sitemap source*, choose `website` or `sitemap`, paste the
-   URL (e.g. `https://example.com` or `https://example.com/sitemap.xml`), submit.
-3. Click **Crawl / Re-index** on the source. The job runs in the background; the
-   table shows status and `pagesIndexed / pagesFound`. (Use **Refresh** or wait
-   for the auto-poll.)
-
-The crawler stays on the same domain, dedupes URLs, respects `CRAWL_MAX_PAGES`,
-times out slow requests, records a `CrawlJob`, and notes failed URLs.
+The crawler reads the start page, the pages it links to and those in the sitemap;
+without a sitemap it follows links throughout. It stays on the same domain and
+stops at the plan's page limit. With `RENDER_JAVASCRIPT=true`, pages with little
+text are opened in a headless browser in case they're built with JavaScript.
 
 ### Upload knowledge base files
 
-On **Sources → Upload document**, pick a `.txt`, `.md`, `.pdf`, or `.docx` file
+On **Content → Upload document**, pick a `.txt`, `.md`, `.pdf`, or `.docx` file
 and submit. The text is extracted, chunked, embedded, and stored in the same
 vector index as website content. Answers cite the file name.
 
 ### Test chat
 
+- The dashboard shows a live test chat for each website.
 - Quick demo page: build the widget, then open
   <http://localhost:3000/widget-demo.html> and set its `data-project-id`.
 - Or call the API directly:
@@ -324,12 +294,12 @@ This product **does not collect visitor contact details** — by design.
 ```
 app/
   page.tsx                         landing
-  (auth)/                          login/  signup/  (no admin nav)
+  (auth)/                          login/  signup/  verify/  (no admin nav)
   admin/                           admin dashboard (session-gated)
     layout.tsx  page.tsx  sources/  conversations/
   api/
-    auth/[...nextauth]/  auth/signup/
-    projects/  sources/  crawl/  upload/  chat/
+    auth/[...nextauth]/  auth/signup/  auth/verify/  auth/resend-verification/
+    account/  websites/  projects/  sources/  crawl/  upload/  chat/
     admin/conversations/  admin/conversations/[id]/
 components/
   admin/                           shared UI + project context + SignOutButton
@@ -337,6 +307,7 @@ lib/
   llm/  types.ts  openaiCompatibleClient.ts  googleGeminiClient.ts  index.ts
   env.ts  prisma.ts  validation.ts  http.ts  prompts.ts  orgScope.ts
   chunkText.ts  crawler.ts  documents.ts  retrieval.ts  answer.ts
+  website.ts  renderer.ts  usage.ts  verification.ts  email.ts
 auth.ts  auth.config.ts  middleware.ts   NextAuth config + route protection
 prisma/  schema.prisma  migrations/0001_init/  .../0003_auth/
 widget/  Widget.tsx  entry.ts  build-widget.ts  styles.css
@@ -357,8 +328,6 @@ Provider errors are mapped to typed codes (`invalid_api_key`, `rate_limited`,
 ## Security & privacy
 
 - API keys are never exposed to the browser; all LLM calls are server-side.
-- Per-project LLM keys are encrypted at rest (AES-256-GCM) and never returned by
-  the API — only a masked hint (`••••••••cTyo`) is shown.
 - The widget only calls our own backend APIs and only ever sends a public
   `projectId` — no secrets reach the page.
 - Project IDs are validated and retrieval is strictly scoped per project — chunks
@@ -380,8 +349,10 @@ How it works:
   (`app/api/auth/signup/route.ts`), then signs you in.
 - **Sign in** at `/login` — [Auth.js/NextAuth](https://authjs.dev) v5 with the
   Credentials provider: email + password, bcrypt-hashed (`bcryptjs`), JWT
-  sessions (no session table). No OAuth app or email-sending service required
-  — everything runs self-hosted.
+  sessions (no session table). No OAuth app required.
+- **Email confirmation** — signup emails a signed link valid for 24 hours. Until
+  it's confirmed, adding websites, uploads and chat are refused
+  (`lib/verification.ts`).
 - **Route protection** — `middleware.ts` gates `/admin/*` and every management
   API route (`/api/projects`, `/api/sources`, `/api/upload`, `/api/crawl`,
   `/api/admin/*`) via an explicit allowlist matcher, redirecting
@@ -393,26 +364,27 @@ How it works:
   scopes its Prisma queries accordingly, via `lib/orgScope.ts`'s
   `getSessionOrg()` / `assertProjectInOrg()`.
 
-What is *not* exposed even without a valid session: stored API keys are
-encrypted and never returned in plaintext, and the public surface
+The public surface
 (`widget.js` + `POST /api/chat`) only accepts a `projectId` and carries no
 secrets — so the embeddable widget is safe to ship cross-domain.
 
-**Not included yet**: password reset and email verification.
+**Not included yet**: password reset.
 
 ## Deploying publicly
 
 `render.yaml` deploys the app to [Render](https://render.com): choose
 **New > Blueprint**, pick this repo, and paste a `DATABASE_URL` for a Postgres
-with pgvector (e.g. [Neon](https://neon.tech)). The secrets are generated for
-you; back up `APP_ENCRYPTION_KEY`, since saved AI keys can't be read without it.
+with pgvector (e.g. [Neon](https://neon.tech)). Set the AI provider and email
+variables from [Environment variables](#environment-variables) too.
 Any host that runs a long-lived Node process works the same way. Serverless
 hosts can stop crawls part-way, because they run after the response is sent.
 
 Protections on the public surface:
 
-- **Rate limits** on chat, signup, login, crawls, uploads and key tests
+- **Rate limits** on chat, signup, login, crawls and uploads
   (`lib/rateLimit.ts`). Counters are in memory, so run a single instance.
+- **Plan limits** on questions, pages, websites, crawls and uploads, counted in
+  the database.
 - **Widget origin check**: a project with a domain only answers on that domain,
   its subdomains and this app's own pages.
 - **Private addresses blocked** for crawls and custom AI base URLs, checked on
@@ -422,27 +394,29 @@ Protections on the public surface:
 
 ## Known limitations
 
-- No password reset or email verification yet. See
+- No password reset yet. See
   [Authentication & multi-tenancy](#authentication--multi-tenancy) for what's
   shipped.
 - Crawls and uploads run **inline in the request** (background promise for
   crawls). For real scale, move to a proper job queue/worker. (Marked TODO in
-  `app/api/crawl/route.ts`.)
+  `lib/crawler.ts`.)
 - Token counting for chunking is an approximation (~4 chars/token), not a real
   tokenizer.
-- Static HTML only — JavaScript-rendered pages aren't executed (Playwright is
-  deliberately out of scope for the MVP).
+- Websites built with JavaScript need `RENDER_JAVASCRIPT=true` and a server with
+  about 2 GB of memory (Render's free plan has 512 MB). One headless browser runs
+  at a time. On Linux it has no sandbox of its own, so run it as a separate
+  service before relying on it with untrusted sites.
+- A crawl interrupted by a restart has to be started again.
 - The pgvector dimension is fixed at migration time; changing embedding models
   later requires a migration.
 
 ## Next steps
 
-- Password reset and email verification.
+- Password reset.
+- Billing.
 - Background job queue for crawling/ingestion with retries and progress.
 - Configurable widget settings UI (welcome message, color, position) — the
   `WidgetSettings` model already exists.
 - Re-ranking and hybrid (keyword + vector) retrieval.
 - Incremental re-crawl / change detection via `contentHash`.
-- Optional Playwright renderer for JS-heavy sites.
-- Rate limiting and abuse protection on `/api/chat`.
 ```

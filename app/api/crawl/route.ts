@@ -3,7 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { ok, fail, safeMessage, tooManyRequests } from "@/lib/http";
 import { LIMITS, hitAll } from "@/lib/rateLimit";
 import { createCrawlSchema, formatZodError } from "@/lib/validation";
-import { runCrawl } from "@/lib/crawler";
+import { isCrawlActive, startCrawl } from "@/lib/crawler";
+import { CRAWLS_USED_UP, consume } from "@/lib/usage";
+import { UNVERIFIED_MESSAGE, isOrgVerified } from "@/lib/verification";
 import { assertProjectInOrg, withOrgAuth } from "@/lib/orgScope";
 
 export const runtime = "nodejs";
@@ -19,7 +21,7 @@ export const POST = withOrgAuth(async (req: NextRequest, _ctx, organizationId) =
     ]);
     if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
     const parsed = createCrawlSchema.safeParse(body);
     if (!parsed.success) {
       return fail(formatZodError(parsed.error), 400);
@@ -39,29 +41,21 @@ export const POST = withOrgAuth(async (req: NextRequest, _ctx, organizationId) =
       return fail("Source not found for project", 404);
     }
 
-    const job = await prisma.crawlJob.create({
-      data: { projectId, sourceId, status: "queued" },
-      select: { id: true },
+    const latest = await prisma.crawlJob.findFirst({
+      where: { sourceId },
+      orderBy: { createdAt: "desc" },
     });
-    const jobId = job.id;
+    if (latest && isCrawlActive(latest)) {
+      return fail("We're already reading this website.", 409);
+    }
+    if (!(await isOrgVerified(organizationId))) {
+      return fail(UNVERIFIED_MESSAGE, 403);
+    }
+    if (!(await consume(organizationId, "crawls"))) {
+      return fail(CRAWLS_USED_UP, 403);
+    }
 
-    // TODO(production): replace this fire-and-forget call with a real job queue
-    // (e.g. BullMQ / a worker). Running in-process means the crawl dies if the
-    // serverless function is recycled. For the MVP we intentionally do NOT await.
-    void runCrawl({ projectId, sourceId, jobId }).catch(async (err) => {
-      await prisma.crawlJob
-        .update({
-          where: { id: jobId },
-          data: {
-            status: "failed",
-            errorMessage: safeMessage(err),
-            finishedAt: new Date(),
-          },
-        })
-        .catch(() => {
-          /* best-effort: nothing more we can safely do here */
-        });
-    });
+    const jobId = await startCrawl(projectId, sourceId);
 
     return ok({ jobId, status: "queued" }, 202);
   } catch (err) {

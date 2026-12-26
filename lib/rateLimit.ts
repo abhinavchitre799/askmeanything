@@ -119,13 +119,14 @@ const DAY = 24 * HOUR;
 export const LIMITS = {
   chatPerIp: { limit: 15, windowMs: MINUTE },
   chatPerProject: { limit: 60, windowMs: MINUTE },
-  chatPerProjectDaily: { limit: 2000, windowMs: DAY },
   signupPerIp: { limit: 10, windowMs: HOUR },
   signupTotal: { limit: 200, windowMs: HOUR },
+  verifyPerIp: { limit: 30, windowMs: HOUR },
+  resendPerUser: { limit: 3, windowMs: HOUR },
+  resendPerUserDaily: { limit: 6, windowMs: DAY },
   loginPerIpAndEmail: { limit: 10, windowMs: 15 * MINUTE },
   loginPerIp: { limit: 50, windowMs: 15 * MINUTE },
   loginPerEmail: { limit: 50, windowMs: 15 * MINUTE },
   crawlPerOrg: { limit: 30, windowMs: HOUR },
   uploadPerOrg: { limit: 60, windowMs: HOUR },
-  keyTestPerOrg: { limit: 20, windowMs: 10 * MINUTE },
 } satisfies Record<string, RateRule>;

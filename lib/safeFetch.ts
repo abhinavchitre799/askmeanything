@@ -17,14 +17,23 @@ import { checkCrawlUrl, isPrivateIp } from "@/lib/ssrfGuard";
 
 export interface SafeFetchOptions {
   timeoutMs: number;
-  method?: "GET" | "POST";
+  method?: string;
   headers?: Record<string, string>;
-  body?: string;
+  body?: string | Buffer;
   /** Redirect hops to follow. 0 returns the redirect response as is. */
   maxRedirects?: number;
   /** Cap on the response body, compressed and decompressed. */
   maxBytes?: number;
 }
+
+/** Describe the bytes on the wire, not the decoded body we return. */
+const DROPPED_HEADERS = new Set([
+  "content-encoding",
+  "content-length",
+  "transfer-encoding",
+  "connection",
+  "set-cookie",
+]);
 
 export class BlockedUrlError extends Error {}
 
@@ -74,8 +83,8 @@ function requestOnce(
       {
         method: options.method ?? "GET",
         headers: {
-          "Accept-Encoding": "gzip, br",
           ...options.headers,
+          "accept-encoding": "gzip, br",
           ...(options.body !== undefined
             ? { "Content-Length": String(Buffer.byteLength(options.body)) }
             : {}),
@@ -100,9 +109,9 @@ function requestOnce(
             const status = res.statusCode ?? 502;
             const encoding = String(res.headers["content-encoding"] ?? "");
             const headers = new Headers();
-            for (const name of ["content-type", "location"] as const) {
-              const value = res.headers[name];
-              if (value) headers.set(name, value);
+            for (const [name, value] of Object.entries(res.headers)) {
+              if (value === undefined || DROPPED_HEADERS.has(name)) continue;
+              headers.set(name, Array.isArray(value) ? value.join(", ") : value);
             }
             const raw = Buffer.concat(parts);
             const body = raw.length
@@ -126,6 +135,14 @@ function requestOnce(
   });
 }
 
+function withoutCredentials(headers: Record<string, string> = {}) {
+  return Object.fromEntries(
+    Object.entries(headers).filter(
+      ([name]) => !["authorization", "cookie"].includes(name.toLowerCase())
+    )
+  );
+}
+
 /** Fetch a user-supplied URL. Throws BlockedUrlError for disallowed targets. */
 export async function safeFetch(
   rawUrl: string,
@@ -142,8 +159,20 @@ export async function safeFetch(
     }
     const res = await requestOnce(new URL(url), options, signal, maxBytes);
     const location = res.headers.get("location");
-    if (res.status < 300 || res.status >= 400 || !location) return res;
-    if (hop >= (options.maxRedirects ?? 0)) return res;
-    url = new URL(location, url).toString();
+    const isRedirect = res.status >= 300 && res.status < 400 && location;
+    if (!isRedirect || hop >= (options.maxRedirects ?? 0)) {
+      // Like fetch(), expose the address reached after redirects.
+      Object.defineProperty(res, "url", { value: url });
+      return res;
+    }
+    const next = new URL(location, url);
+    if (next.origin !== new URL(url).origin) {
+      // Don't hand one site's credentials to another.
+      options = { ...options, headers: withoutCredentials(options.headers) };
+    }
+    if (res.status !== 307 && res.status !== 308 && options.method !== "HEAD") {
+      options = { ...options, method: "GET", body: undefined };
+    }
+    url = next.toString();
   }
 }
