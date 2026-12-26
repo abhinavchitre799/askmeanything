@@ -9,7 +9,8 @@ services:
     region: ohio # same region as the Neon database
     numInstances: 1
     buildCommand: npm ci --include=dev && npx prisma generate && npm run build && npx prisma migrate deploy
-    startCommand: npm start
+    # Sign-in redirects need the public address; Render provides it at runtime.
+    startCommand: AUTH_URL="${AUTH_URL:-$RENDER_EXTERNAL_URL}" npm start
     healthCheckPath: /login
     envVars:
       - key: NODE_VERSION
@@ -18,6 +19,9 @@ services:
         sync: false
       - key: AUTH_TRUST_HOST
         value: "true"
+      # Set by Render's edge; visitors can't fake it (used for rate limits).
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
       - key: AUTH_SECRET
         generateValue: true
       # Back this up: saved AI keys can't be read without it.

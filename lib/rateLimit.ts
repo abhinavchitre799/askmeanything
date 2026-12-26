@@ -93,18 +93,17 @@ export function hitAll(
 /**
  * Best-effort client IP.
  *
- * NOTE: `x-forwarded-for` is trivially spoofed unless a trusted proxy sets it.
- * Behind Vercel/Cloudflare/nginx it is reliable; exposed directly to the
- * internet it is not. Per-project limits do not depend on it, so a spoofed IP
- * still cannot exceed a project's own ceiling.
+ * Callers can send their own `x-forwarded-for`, and proxies append to it, so
+ * its first entry can't be trusted. Set CLIENT_IP_HEADER to the header your
+ * host overwrites with the real address (`cf-connecting-ip` on Render or
+ * Cloudflare). Otherwise the last entry is used: the one added by the nearest
+ * proxy. Per-project and per-email limits don't depend on the IP at all.
  */
 export function clientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return req.headers.get("x-real-ip")?.trim() || "unknown";
+  const trusted = process.env.CLIENT_IP_HEADER?.trim();
+  if (trusted) return req.headers.get(trusted)?.trim() || "unknown";
+  const hops = req.headers.get("x-forwarded-for")?.split(",");
+  return hops?.at(-1)?.trim() || "unknown";
 }
 
 /** Reset all counters. Test-only helper. */
