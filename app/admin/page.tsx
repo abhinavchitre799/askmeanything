@@ -10,6 +10,7 @@ import {
   StatusMessage,
 } from "@/components/admin/ui";
 import { useSelectedProject } from "@/components/admin/ProjectContext";
+import { SetupChecklist } from "@/components/admin/SetupChecklist";
 
 type Project = {
   id: string;
@@ -31,6 +32,12 @@ export default function ProjectsPage() {
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
+
+  // Id of the project whose Delete button is "armed". Deleting is irreversible
+  // and breaks any widget already embedded on a live site, so it takes two
+  // deliberate clicks rather than one.
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -71,6 +78,25 @@ export default function ProjectsPage() {
       setFormError(err instanceof Error ? err.message : "Failed to create");
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleDelete(p: Project) {
+    setFormError(null);
+    setFormSuccess(null);
+    setDeletingId(p.id);
+    try {
+      await api.del(`/api/projects/${p.id}`);
+      // Drop the selection if we just deleted the active project, otherwise
+      // the rest of the admin keeps pointing at an id that no longer exists.
+      if (projectId === p.id) setProjectId(null);
+      setFormSuccess(`Deleted project "${p.name}".`);
+      await load();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to delete");
+    } finally {
+      setDeletingId(null);
+      setConfirmingId(null);
     }
   }
 
@@ -133,13 +159,8 @@ export default function ProjectsPage() {
         </form>
       </Card>
 
-      {/* Selected hint */}
-      {projectId && (
-        <StatusMessage kind="info">
-          Active project id: <code className="font-mono">{projectId}</code>. The
-          Sources and Conversations pages use this selection.
-        </StatusMessage>
-      )}
+      {/* Setup progress + embed code for the active project */}
+      {projectId && <SetupChecklist key={projectId} projectId={projectId} />}
 
       {/* List */}
       <div className="space-y-3">
@@ -224,7 +245,43 @@ export default function ProjectsPage() {
                   <Link href="/admin/conversations">
                     <Button variant="ghost">Conversations</Button>
                   </Link>
+
+                  {confirmingId === p.id ? (
+                    <>
+                      <Button
+                        variant="secondary"
+                        onClick={() => handleDelete(p)}
+                        disabled={deletingId === p.id}
+                        className="border-red-300 text-red-700 hover:bg-red-50"
+                      >
+                        {deletingId === p.id ? "Deleting…" : "Yes, delete"}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={() => setConfirmingId(null)}
+                        disabled={deletingId === p.id}
+                      >
+                        Cancel
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      onClick={() => setConfirmingId(p.id)}
+                      className="text-red-600 hover:bg-red-50"
+                    >
+                      Delete
+                    </Button>
+                  )}
                 </div>
+
+                {confirmingId === p.id && (
+                  <p className="mt-2 text-xs text-red-700">
+                    Deletes this project, its sources, indexed content and
+                    conversations. The chat box will stop working on any site
+                    where it&apos;s already installed. This cannot be undone.
+                  </p>
+                )}
               </Card>
             );
           })}

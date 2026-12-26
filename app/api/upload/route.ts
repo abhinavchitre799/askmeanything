@@ -64,14 +64,30 @@ export const POST = withOrgAuth(async (req: NextRequest, _ctx, organizationId) =
       return fail("No text could be extracted", 400);
     }
 
-    const { documentId, chunkCount } = await ingestText({
-      projectId,
-      sourceId: source.id,
-      title: file.name,
-      url: null,
-      fileName: file.name,
-      text,
-    });
+    let ingested: Awaited<ReturnType<typeof ingestText>>;
+    try {
+      ingested = await ingestText({
+        projectId,
+        sourceId: source.id,
+        title: file.name,
+        url: null,
+        fileName: file.name,
+        text,
+      });
+    } catch (err) {
+      await prisma.source
+        .update({ where: { id: source.id }, data: { status: "error" } })
+        .catch(() => {});
+      throw err;
+    }
+    const { documentId, chunkCount } = ingested;
+
+    if (ingested.duplicate) {
+      // The content belongs to an earlier source. Keeping a second row would
+      // look indexed, but lose its content if the first one were removed.
+      await prisma.source.delete({ where: { id: source.id } });
+      return fail("This content is already in the knowledge base.", 409);
+    }
 
     await prisma.source.update({
       where: { id: source.id },

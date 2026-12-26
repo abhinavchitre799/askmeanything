@@ -99,6 +99,16 @@ export function isLiveCrawlFallbackEnabled(): boolean {
   return raw !== "false" && raw !== "0" && raw !== "off";
 }
 
+/**
+ * Whether the crawl URL guard (lib/ssrfGuard.ts) may permit private/loopback
+ * addresses. Off unless explicitly "true"; must stay off in production.
+ */
+export function allowPrivateCrawlTargets(): boolean {
+  return (
+    process.env.ALLOW_PRIVATE_CRAWL_TARGETS?.trim().toLowerCase() === "true"
+  );
+}
+
 /** Max pages fetched during an on-demand live-crawl fallback (kept small for latency). */
 export function getLiveCrawlMaxPages(): number {
   return optionalNumber("LIVE_CRAWL_MAX_PAGES", 5);

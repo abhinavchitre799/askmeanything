@@ -185,4 +185,8 @@ export const api = {
     });
     return parse(res);
   },
+  async del(url: string) {
+    const res = await fetch(url, { method: "DELETE" });
+    return parse(res);
+  },
 };

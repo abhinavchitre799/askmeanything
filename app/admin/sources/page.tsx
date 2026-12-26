@@ -63,6 +63,11 @@ export default function SourcesPage() {
     text: string;
   } | null>(null);
   const [crawlingId, setCrawlingId] = useState<string | null>(null);
+
+  // Two-step confirmation for removing a source, since it also deletes the
+  // content that source contributed to the knowledge base.
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const pollTimers = useRef<ReturnType<typeof setInterval>[]>([]);
 
   const loadSources = useCallback(async () => {
@@ -151,6 +156,8 @@ export default function SourcesPage() {
         kind: "error",
         text: err instanceof Error ? err.message : "Upload failed",
       });
+      // A failed upload still leaves a source row; show it.
+      await loadSources();
     } finally {
       setUploading(false);
     }
@@ -171,6 +178,24 @@ export default function SourcesPage() {
       }
     }, 3000);
     pollTimers.current.push(timer);
+  }
+
+  async function handleDeleteSource(sourceId: string) {
+    setCrawlMsg(null);
+    setDeletingId(sourceId);
+    try {
+      await api.del(`/api/sources/${sourceId}`);
+      setCrawlMsg({ kind: "info", text: "Source removed." });
+      await loadSources();
+    } catch (err) {
+      setCrawlMsg({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Failed to remove source",
+      });
+    } finally {
+      setDeletingId(null);
+      setConfirmingId(null);
+    }
   }
 
   async function handleCrawl(sourceId: string) {
@@ -383,20 +408,57 @@ export default function SourcesPage() {
                           : "—"}
                       </td>
                       <td className="px-4 py-3">
-                        {crawlable ? (
-                          <Button
-                            variant="secondary"
-                            onClick={() => handleCrawl(s.id)}
-                            disabled={crawlingId === s.id}
-                          >
-                            {crawlingId === s.id
-                              ? "Starting…"
-                              : "Crawl / Re-index"}
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-gray-400">
-                            document
-                          </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {crawlable ? (
+                            <Button
+                              variant="secondary"
+                              onClick={() => handleCrawl(s.id)}
+                              disabled={crawlingId === s.id}
+                            >
+                              {crawlingId === s.id
+                                ? "Starting…"
+                                : "Crawl / Re-index"}
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-gray-400">
+                              document
+                            </span>
+                          )}
+
+                          {confirmingId === s.id ? (
+                            <>
+                              <Button
+                                variant="secondary"
+                                onClick={() => handleDeleteSource(s.id)}
+                                disabled={deletingId === s.id}
+                                className="border-red-300 text-red-700 hover:bg-red-50"
+                              >
+                                {deletingId === s.id
+                                  ? "Removing…"
+                                  : "Yes, remove"}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                onClick={() => setConfirmingId(null)}
+                                disabled={deletingId === s.id}
+                              >
+                                Cancel
+                              </Button>
+                            </>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              onClick={() => setConfirmingId(s.id)}
+                              className="text-red-600 hover:bg-red-50"
+                            >
+                              Remove
+                            </Button>
+                          )}
+                        </div>
+                        {confirmingId === s.id && (
+                          <p className="mt-2 text-xs text-red-700">
+                            Also deletes the content indexed from this source.
+                          </p>
                         )}
                       </td>
                     </tr>

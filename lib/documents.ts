@@ -23,6 +23,8 @@ export interface IngestTextArgs {
 export interface IngestTextResult {
   documentId: string;
   chunkCount: number;
+  /** True when identical content was already indexed for this project. */
+  duplicate?: boolean;
 }
 
 /** sha256 hex digest of the given text. */
@@ -49,10 +51,17 @@ export async function ingestText(
   // Dedupe: identical content for the same project is indexed only once.
   const existing = await prisma.document.findFirst({
     where: { projectId, contentHash },
-    select: { id: true },
+    select: { id: true, status: true },
   });
+  if (existing && existing.status !== "error") {
+    return { documentId: existing.id, chunkCount: 0, duplicate: true };
+  }
   if (existing) {
-    return { documentId: existing.id, chunkCount: 0 };
+    // An earlier attempt failed part-way (e.g. no API key yet). Drop it and
+    // its partial chunks so this attempt really indexes the content.
+    await prisma.document.deleteMany({
+      where: { projectId, contentHash, status: "error" },
+    });
   }
 
   const document = await prisma.document.create({

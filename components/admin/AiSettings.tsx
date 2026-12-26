@@ -23,6 +23,17 @@ interface ConfigStatus {
   apiKeyHint?: string;
 }
 
+interface TestResult {
+  ok: boolean;
+  stage: "config" | "embedding" | "chat" | "complete";
+  message?: string;
+  detail?: string;
+  code?: string;
+  embeddingDimension?: number;
+  expectedDimension?: number;
+  dimensionMatches?: boolean;
+}
+
 // Sensible, working defaults users can keep or change. Models are NEVER
 // hardcoded in the backend — these are just convenience presets in the form.
 const PRESETS: Record<
@@ -58,6 +69,9 @@ export function AiSettings({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<TestResult | null>(null);
+
   async function load() {
     try {
       const data: ConfigStatus = await api.get(`/api/projects/${projectId}/llm`);
@@ -79,6 +93,7 @@ export function AiSettings({ projectId }: { projectId: string }) {
     setApiKey("");
     setError(null);
     setSuccess(null);
+    setTestResult(null);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
@@ -95,7 +110,7 @@ export function AiSettings({ projectId }: { projectId: string }) {
     e.preventDefault();
     setError(null);
     setSuccess(null);
-    if (!apiKey.trim()) {
+    if (!apiKey.trim() && !status?.configured) {
       setError("Enter an API key.");
       return;
     }
@@ -103,7 +118,7 @@ export function AiSettings({ projectId }: { projectId: string }) {
     try {
       const res = await api.post(`/api/projects/${projectId}/llm`, {
         provider,
-        apiKey: apiKey.trim(),
+        apiKey: apiKey.trim() || undefined,
         chatModel: chatModel.trim(),
         embeddingModel: embeddingModel.trim(),
         apiBaseUrl: provider === "openai-compatible" ? apiBaseUrl.trim() : undefined,
@@ -122,6 +137,42 @@ export function AiSettings({ projectId }: { projectId: string }) {
       setSaving(false);
     }
   }
+
+  /**
+   * Make two real calls against the provider to prove the credentials work.
+   * Whatever is in the form is tested, saved or not (a blank key means the
+   * saved one) — which matters because saving a changed embedding model wipes indexed
+   * content, so you want to know the key is good first.
+   */
+  async function test() {
+    setError(null);
+    setSuccess(null);
+    setTestResult(null);
+    setTesting(true);
+    try {
+      const unsaved = {
+        provider,
+        apiKey: apiKey.trim() || undefined,
+        chatModel: chatModel.trim(),
+        embeddingModel: embeddingModel.trim(),
+        apiBaseUrl:
+          provider === "openai-compatible" ? apiBaseUrl.trim() : undefined,
+        embeddingDimension: Number(dimension) || undefined,
+      };
+      setTestResult(
+        (await api.post(
+          `/api/projects/${projectId}/llm/test`,
+          unsaved
+        )) as TestResult
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  const canTest = status?.configured || apiKey.trim().length > 0;
 
   return (
     <Card>
@@ -243,9 +294,48 @@ export function AiSettings({ projectId }: { projectId: string }) {
         {error && <StatusMessage kind="error">{error}</StatusMessage>}
         {success && <StatusMessage kind="success">{success}</StatusMessage>}
 
-        <Button type="submit" disabled={saving}>
-          {saving ? "Saving…" : status?.configured ? "Update key" : "Save key"}
-        </Button>
+        {testResult && (
+          <StatusMessage kind={testResult.ok ? "success" : "error"}>
+            <p className="font-medium">
+              {testResult.ok
+                ? "Connection works"
+                : testResult.stage === "embedding"
+                  ? "The embedding model failed"
+                  : testResult.stage === "chat"
+                    ? "The chat model failed"
+                    : "Not connected"}
+            </p>
+            {testResult.message && <p className="mt-1">{testResult.message}</p>}
+            {testResult.detail && !testResult.ok && (
+              <details className="mt-2">
+                <summary className="cursor-pointer text-xs underline">
+                  Technical detail
+                </summary>
+                <p className="mt-1 break-words font-mono text-xs">
+                  {testResult.detail}
+                </p>
+              </details>
+            )}
+          </StatusMessage>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={saving}>
+            {saving ? "Saving…" : status?.configured ? "Update settings" : "Save key"}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={test}
+            disabled={testing || !canTest}
+          >
+            {testing ? "Testing…" : "Test connection"}
+          </Button>
+        </div>
+        {!canTest && (
+          <p className="text-xs text-gray-500">
+            Paste a key to test it before saving, or save one first.
+          </p>
+        )}
       </form>
     </Card>
   );

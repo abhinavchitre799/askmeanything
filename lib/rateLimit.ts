@@ -1,0 +1,113 @@
+/**
+ * Fixed-window rate limiting for the public surface.
+ *
+ * Deliberately dependency-free and in-process, matching the rest of the app
+ * (no SDKs, no service clients). That carries one important limitation:
+ *
+ *   !! Counters live in this process's memory. They are NOT shared between
+ *   !! instances and are lost on restart. On a single self-hosted Node
+ *   !! process this is accurate. On Vercel/serverless or behind more than one
+ *   !! replica, each instance keeps its own counters, so the effective limit
+ *   !! is roughly (limit x instances).
+ *
+ * Swap `hit()` for Redis/Upstash before scaling horizontally — every caller
+ * goes through that one function, so nothing else needs to change.
+ */
+
+export interface RateRule {
+  /** Max requests allowed within the window. */
+  limit: number;
+  /** Window length in milliseconds. */
+  windowMs: number;
+}
+
+export interface RateVerdict {
+  allowed: boolean;
+  remaining: number;
+  /** Seconds until the window resets — used for the Retry-After header. */
+  retryAfterSec: number;
+}
+
+interface Bucket {
+  count: number;
+  resetAt: number;
+}
+
+const buckets = new Map<string, Bucket>();
+
+/** Expired buckets are only swept periodically, to keep hit() O(1). */
+const SWEEP_INTERVAL_MS = 60_000;
+let lastSweep = Date.now();
+
+function sweep(now: number) {
+  if (now - lastSweep < SWEEP_INTERVAL_MS) return;
+  lastSweep = now;
+  for (const [key, bucket] of buckets) {
+    if (bucket.resetAt <= now) buckets.delete(key);
+  }
+}
+
+/**
+ * Count one request against `key` and report whether it is allowed.
+ * Call once per request per rule — it has side effects.
+ */
+export function hit(key: string, rule: RateRule): RateVerdict {
+  const now = Date.now();
+  sweep(now);
+
+  const existing = buckets.get(key);
+  if (!existing || existing.resetAt <= now) {
+    buckets.set(key, { count: 1, resetAt: now + rule.windowMs });
+    return { allowed: true, remaining: rule.limit - 1, retryAfterSec: 0 };
+  }
+
+  existing.count += 1;
+  const allowed = existing.count <= rule.limit;
+  return {
+    allowed,
+    remaining: Math.max(0, rule.limit - existing.count),
+    retryAfterSec: allowed
+      ? 0
+      : Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+  };
+}
+
+/**
+ * Apply several rules at once and return the first that trips. Checking every
+ * rule (rather than stopping at the first failure) keeps counters consistent,
+ * so a blocked caller still accrues against the longer windows.
+ */
+export function hitAll(
+  checks: Array<{ key: string; rule: RateRule }>
+): RateVerdict {
+  let worst: RateVerdict | null = null;
+  for (const { key, rule } of checks) {
+    const verdict = hit(key, rule);
+    if (!verdict.allowed && (!worst || verdict.retryAfterSec > worst.retryAfterSec)) {
+      worst = verdict;
+    }
+  }
+  return worst ?? { allowed: true, remaining: 0, retryAfterSec: 0 };
+}
+
+/**
+ * Best-effort client IP.
+ *
+ * NOTE: `x-forwarded-for` is trivially spoofed unless a trusted proxy sets it.
+ * Behind Vercel/Cloudflare/nginx it is reliable; exposed directly to the
+ * internet it is not. Per-project limits do not depend on it, so a spoofed IP
+ * still cannot exceed a project's own ceiling.
+ */
+export function clientIp(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return req.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+/** Reset all counters. Test-only helper. */
+export function __resetRateLimits() {
+  buckets.clear();
+}

@@ -329,19 +329,26 @@ export async function runCrawl(args: RunCrawlArgs): Promise<void> {
         ? `${failures.length} page(s) failed:\n${failures.slice(0, 20).join("\n")}`
         : null;
 
+    // Nothing indexed means the crawl failed, whatever the reason; reporting
+    // "ready" would hide an unreachable or empty site.
+    const succeeded = pagesIndexed > 0;
+
     await prisma.crawlJob.update({
       where: { id: jobId },
       data: {
-        status: "completed",
+        status: succeeded ? "completed" : "failed",
         finishedAt: new Date(),
         pagesFound,
         pagesIndexed,
-        errorMessage,
+        errorMessage:
+          errorMessage ?? (succeeded ? null : "No pages were found to index."),
       },
     });
     await prisma.source.update({
       where: { id: sourceId },
-      data: { status: "ready", lastSyncedAt: new Date() },
+      data: succeeded
+        ? { status: "ready", lastSyncedAt: new Date() }
+        : { status: "error" },
     });
   } catch (err) {
     const reason = err instanceof Error ? err.message : "unknown error";

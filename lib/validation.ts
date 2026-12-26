@@ -48,7 +48,8 @@ export const chatRequestSchema = z.object({
 export const llmConfigSchema = z
   .object({
     provider: z.enum(["google-gemini", "openai-compatible"]),
-    apiKey: z.string().min(1, "apiKey is required"),
+    // Omitted means "keep the stored key" (see lib/llm/storedKey.ts).
+    apiKey: z.string().trim().min(1, "apiKey is required").optional(),
     chatModel: z.string().min(1, "chatModel is required"),
     embeddingModel: z.string().min(1, "embeddingModel is required"),
     apiBaseUrl: z.string().url("apiBaseUrl must be a valid URL").optional(),
