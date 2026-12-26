@@ -1,4 +1,8 @@
-import { NextResponse } from "next/server";
+import {
+  NextResponse,
+  type NextFetchEvent,
+  type NextRequest,
+} from "next/server";
 import NextAuth from "next-auth";
 import authConfig from "@/auth.config";
 
@@ -7,7 +11,7 @@ import authConfig from "@/auth.config";
 // load the full auth.ts used by route handlers and server components.
 const { auth } = NextAuth(authConfig);
 
-export default auth((req) => {
+const checkAuth = auth((req) => {
   if (req.auth) return NextResponse.next();
 
   if (req.nextUrl.pathname.startsWith("/api/")) {
@@ -18,6 +22,17 @@ export default auth((req) => {
   loginUrl.searchParams.set("callbackUrl", req.nextUrl.pathname + req.nextUrl.search);
   return NextResponse.redirect(loginUrl);
 });
+
+// auth() re-issues the session cookie on every response. If a background fetch
+// is still in flight during sign-out, its late response would restore the
+// cookie sign-out just cleared. So renew the session on page loads only.
+export default async function middleware(req: NextRequest, ev: NextFetchEvent) {
+  const res = (await checkAuth(req, ev as never)) as Response;
+  if (req.headers.get("sec-fetch-dest") !== "document") {
+    res.headers.delete("set-cookie");
+  }
+  return res;
+}
 
 // Explicit allowlist: only these paths run through the check above. Everything
 // else (/, /login, /signup, /api/auth/*, /api/chat, widget.js, static assets)

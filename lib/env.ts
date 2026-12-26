@@ -100,13 +100,14 @@ export function isLiveCrawlFallbackEnabled(): boolean {
 }
 
 /**
- * Whether the crawl URL guard (lib/ssrfGuard.ts) may permit private/loopback
- * addresses. Off unless explicitly "true"; must stay off in production.
+ * Whether user-supplied URLs (crawl targets, AI base URLs) may point at
+ * private/loopback addresses. Defaults to on under `next dev`, so the bundled
+ * demo site and a local Ollama work, and off everywhere else.
  */
 export function allowPrivateCrawlTargets(): boolean {
-  return (
-    process.env.ALLOW_PRIVATE_CRAWL_TARGETS?.trim().toLowerCase() === "true"
-  );
+  const raw = process.env.ALLOW_PRIVATE_CRAWL_TARGETS?.trim().toLowerCase();
+  if (raw) return raw === "true";
+  return process.env.NODE_ENV === "development";
 }
 
 /** Max pages fetched during an on-demand live-crawl fallback (kept small for latency). */

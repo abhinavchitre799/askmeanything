@@ -10,6 +10,7 @@ import * as cheerio from "cheerio";
 import { prisma } from "@/lib/prisma";
 import { getCrawlMaxPages, getLiveCrawlMaxPages } from "@/lib/env";
 import { ingestText } from "@/lib/documents";
+import { safeFetch } from "@/lib/safeFetch";
 
 export interface RunCrawlArgs {
   projectId: string;
@@ -28,23 +29,23 @@ const SKIP_EXTENSIONS = new Set([
   "xml", "rss", "woff", "woff2", "ttf", "eot", "wasm", "map",
 ]);
 
-/** Fetch a URL with an AbortController timeout. Returns null on any failure. */
+/** Pages larger than this are skipped rather than parsed. */
+const MAX_PAGE_BYTES = 2_000_000;
+
+/** Fetch a public URL with a timeout. Returns null on any failure. */
 async function fetchWithTimeout(
   url: string,
   ms: number
 ): Promise<Response | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
   try {
-    return await fetch(url, {
-      signal: controller.signal,
+    return await safeFetch(url, {
+      timeoutMs: ms,
       headers: { "User-Agent": USER_AGENT },
-      redirect: "follow",
+      maxRedirects: 5,
+      maxBytes: MAX_PAGE_BYTES,
     });
   } catch {
     return null;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -245,7 +246,7 @@ async function fetchExtractIngest(args: {
   const { projectId, sourceId, pageUrl } = args;
   const res = await fetchWithTimeout(pageUrl, REQUEST_TIMEOUT_MS);
   if (!res || !res.ok) {
-    return `HTTP ${res ? res.status : "timeout/error"}`;
+    return res ? `HTTP ${res.status}` : "could not be reached";
   }
   const contentType = res.headers.get("content-type") ?? "";
   if (!contentType.includes("text/html")) {

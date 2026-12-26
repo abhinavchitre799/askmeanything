@@ -10,32 +10,38 @@ import {
   LlmConfig,
   LlmError,
 } from "./types";
+import { safeFetch } from "@/lib/safeFetch";
 
 type OpenAiConfig = Extract<LlmConfig, { provider: "openai-compatible" }>;
 
 const CHAT_TIMEOUT_MS = 60_000;
 const EMBEDDING_TIMEOUT_MS = 30_000;
 
-/** Perform a fetch with an AbortController-based timeout, wrapping network errors. */
+interface PostInit {
+  method: "POST";
+  headers: Record<string, string>;
+  body: string;
+}
+
+/**
+ * Call the provider. The base URL is user-supplied, so this goes through
+ * safeFetch, and redirects aren't followed (they would forward the API key).
+ */
 async function fetchWithTimeout(
   url: string,
-  init: RequestInit,
+  init: PostInit,
   timeoutMs: number
 ): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    return await safeFetch(url, { ...init, timeoutMs });
   } catch (err) {
     const reason =
-      err instanceof Error && err.name === "AbortError"
+      err instanceof Error && ["AbortError", "TimeoutError"].includes(err.name)
         ? `Request timed out after ${timeoutMs}ms`
         : err instanceof Error
           ? err.message
           : "Unknown network error";
     throw new LlmError("request_failed", `Network request failed: ${reason}`);
-  } finally {
-    clearTimeout(timer);
   }
 }
 

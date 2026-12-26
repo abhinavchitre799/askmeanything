@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { ok, fail, safeMessage } from "@/lib/http";
+import { ok, fail, safeMessage, tooManyRequests } from "@/lib/http";
+import { LIMITS, hitAll } from "@/lib/rateLimit";
 import { llmConfigSchema, formatZodError } from "@/lib/validation";
 import { resolveSubmittedKey } from "@/lib/llm/storedKey";
 import { assertProjectInOrg, withOrgAuth } from "@/lib/orgScope";
@@ -51,6 +52,11 @@ const CODE_HELP: Record<LlmError["code"], string> = {
 export const POST = withOrgAuth<Ctx>(
   async (req: NextRequest, { params }, organizationId) => {
     try {
+      const limit = hitAll([
+        { key: `keyTestPerOrg:${organizationId}`, rule: LIMITS.keyTestPerOrg },
+      ]);
+      if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
+
       const project = await assertProjectInOrg(
         prisma,
         params.id,

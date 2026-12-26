@@ -23,6 +23,9 @@ export async function assertProjectInOrg(
   return prisma.project.findFirst({ where: { id: projectId, organizationId } });
 }
 
+/** What Next passes a route handler: dynamic params arrive as a promise. */
+type NextRouteContext = { params: Promise<Record<string, string>> };
+
 type RouteHandler<Ctx> = (
   req: NextRequest,
   ctx: Ctx,
@@ -36,9 +39,9 @@ type RouteHandler<Ctx> = (
  * here instead of repeated per handler.
  */
 export function withOrgAuth<Ctx = unknown>(handler: RouteHandler<Ctx>) {
-  return async (req: NextRequest, ctx: Ctx) => {
+  return async (req: NextRequest, ctx: NextRouteContext) => {
     const organizationId = await getSessionOrg();
     if (!organizationId) return fail("Unauthorized", 401);
-    return handler(req, ctx, organizationId);
+    return handler(req, { params: await ctx.params } as Ctx, organizationId);
   };
 }

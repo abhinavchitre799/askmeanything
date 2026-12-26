@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
+import { NextRequest } from "next/server";
 import { ok, fail, safeMessage } from "@/lib/http";
+import { formatZodError, updateProjectSchema } from "@/lib/validation";
 import { assertProjectInOrg, withOrgAuth } from "@/lib/orgScope";
 
 export const runtime = "nodejs";
@@ -19,6 +21,34 @@ export const GET = withOrgAuth<Ctx>(async (_req, { params }, organizationId) => 
     return fail(safeMessage(err), 500);
   }
 });
+
+/** PATCH the project's domain, which decides where its widget may run. */
+export const PATCH = withOrgAuth<Ctx>(
+  async (req: NextRequest, { params }, organizationId) => {
+    try {
+      const parsed = updateProjectSchema.safeParse(
+        await req.json().catch(() => null)
+      );
+      if (!parsed.success) return fail(formatZodError(parsed.error), 400);
+
+      const project = await assertProjectInOrg(
+        prisma,
+        params.id,
+        organizationId
+      );
+      if (!project) return fail("Project not found", 404);
+
+      return ok(
+        await prisma.project.update({
+          where: { id: params.id },
+          data: { domain: parsed.data.domain },
+        })
+      );
+    } catch (err) {
+      return fail(safeMessage(err), 500);
+    }
+  }
+);
 
 /**
  * DELETE a project and everything under it.

@@ -39,6 +39,13 @@ export default function ProjectsPage() {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  // Project whose domain is being edited, and the text typed so far.
+  const [editing, setEditing] = useState<{ id: string; domain: string } | null>(
+    null
+  );
+  const [savingDomain, setSavingDomain] = useState(false);
+  const [domainError, setDomainError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
@@ -78,6 +85,24 @@ export default function ProjectsPage() {
       setFormError(err instanceof Error ? err.message : "Failed to create");
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleSaveDomain(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    setDomainError(null);
+    setSavingDomain(true);
+    try {
+      await api.patch(`/api/projects/${editing.id}`, {
+        domain: editing.domain.trim() || null,
+      });
+      setEditing(null);
+      await load();
+    } catch (err) {
+      setDomainError(err instanceof Error ? err.message : "Failed to save");
+    } finally {
+      setSavingDomain(false);
     }
   }
 
@@ -147,6 +172,10 @@ export default function ProjectsPage() {
                 onChange={(e) => setDomain(e.target.value)}
                 placeholder="example.com"
               />
+              <p className="mt-1 text-xs text-gray-500">
+                The chat only works on this website and its subdomains. Leave
+                blank to allow any site.
+              </p>
             </div>
           </div>
           {formError && <StatusMessage kind="error">{formError}</StatusMessage>}
@@ -209,6 +238,29 @@ export default function ProjectsPage() {
                   )}
                 </div>
 
+                {editing?.id === p.id && (
+                  <form onSubmit={handleSaveDomain} className="mt-3 space-y-2">
+                    <Input
+                      value={editing.domain}
+                      onChange={(e) =>
+                        setEditing({ id: p.id, domain: e.target.value })
+                      }
+                      placeholder="blank = any website"
+                    />
+                    {domainError && (
+                      <StatusMessage kind="error">{domainError}</StatusMessage>
+                    )}
+                    <div className="flex gap-2">
+                      <Button type="submit" disabled={savingDomain}>
+                        {savingDomain ? "Saving…" : "Save domain"}
+                      </Button>
+                      <Button variant="ghost" onClick={() => setEditing(null)}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                )}
+
                 <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600">
                   <div>
                     <span className="font-medium text-gray-900">
@@ -245,6 +297,16 @@ export default function ProjectsPage() {
                   <Link href="/admin/conversations">
                     <Button variant="ghost">Conversations</Button>
                   </Link>
+
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setDomainError(null);
+                      setEditing({ id: p.id, domain: p.domain ?? "" });
+                    }}
+                  >
+                    Edit domain
+                  </Button>
 
                   {confirmingId === p.id ? (
                     <>

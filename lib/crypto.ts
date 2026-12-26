@@ -6,7 +6,7 @@
  * base64) into a single column.
  *
  * If APP_ENCRYPTION_KEY is unset we fall back to a fixed DEV key and warn once.
- * That keeps local dev runnable but is NOT safe for production — set a real key.
+ * That keeps local dev runnable; in production a missing key is an error.
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
 
@@ -18,6 +18,9 @@ let warnedAboutDevKey = false;
 function deriveKey(): Buffer {
   const secret = process.env.APP_ENCRYPTION_KEY?.trim();
   if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("APP_ENCRYPTION_KEY must be set in production.");
+    }
     if (!warnedAboutDevKey) {
       // eslint-disable-next-line no-console
       console.warn(

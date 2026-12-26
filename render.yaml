@@ -1,0 +1,24 @@
+# Render Blueprint: in Render choose New > Blueprint and pick this repo.
+# DATABASE_URL is asked for on creation: any Postgres with pgvector (e.g. Neon).
+# Keep numInstances at 1: rate limits live in memory (see lib/rateLimit.ts).
+services:
+  - type: web
+    name: askmeanything
+    runtime: node
+    plan: free
+    numInstances: 1
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run build && npx prisma migrate deploy
+    startCommand: npm start
+    healthCheckPath: /login
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_TRUST_HOST
+        value: "true"
+      - key: AUTH_SECRET
+        generateValue: true
+      # Back this up: saved AI keys can't be read without it.
+      - key: APP_ENCRYPTION_KEY
+        generateValue: true

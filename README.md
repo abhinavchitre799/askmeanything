@@ -30,7 +30,7 @@ on demand** to look for the answer, indexes what it finds, and tries again.
 
 ## Tech stack
 
-- Next.js 14 (App Router) + TypeScript + React 18
+- Next.js 15 (App Router) + TypeScript + React 19
 - Node.js route handlers (server-side only for all LLM calls)
 - PostgreSQL + [pgvector](https://github.com/pgvector/pgvector)
 - Prisma ORM
@@ -332,7 +332,6 @@ app/
     projects/  sources/  crawl/  upload/  chat/
     admin/conversations/  admin/conversations/[id]/
 components/
-  SessionProviderWrapper.tsx        client-side NextAuth session context
   admin/                           shared UI + project context + SignOutButton
 lib/
   llm/  types.ts  openaiCompatibleClient.ts  googleGeminiClient.ts  index.ts
@@ -399,15 +398,31 @@ encrypted and never returned in plaintext, and the public surface
 (`widget.js` + `POST /api/chat`) only accepts a `projectId` and carries no
 secrets — so the embeddable widget is safe to ship cross-domain.
 
-**Not included yet**: password reset, email verification, and login rate
-limiting. Fine for an initial deployment; add before scaling to many
-untrusted signups.
+**Not included yet**: password reset and email verification.
+
+## Deploying publicly
+
+`render.yaml` deploys the app to [Render](https://render.com): choose
+**New > Blueprint**, pick this repo, and paste a `DATABASE_URL` for a Postgres
+with pgvector (e.g. [Neon](https://neon.tech)). The secrets are generated for
+you; back up `APP_ENCRYPTION_KEY`, since saved AI keys can't be read without it.
+Any host that runs a long-lived Node process works the same way. Serverless
+hosts can stop crawls part-way, because they run after the response is sent.
+
+Protections on the public surface:
+
+- **Rate limits** on chat, signup, login, crawls, uploads and key tests
+  (`lib/rateLimit.ts`). Counters are in memory, so run a single instance.
+- **Widget origin check**: a project with a domain only answers on that domain,
+  its subdomains and this app's own pages.
+- **Private addresses blocked** for crawls and custom AI base URLs, checked on
+  the connected IP and on every redirect (`lib/safeFetch.ts`).
 
 ---
 
 ## Known limitations
 
-- No password reset, email verification, or login rate limiting yet. See
+- No password reset or email verification yet. See
   [Authentication & multi-tenancy](#authentication--multi-tenancy) for what's
   shipped.
 - Crawls and uploads run **inline in the request** (background promise for
@@ -422,7 +437,7 @@ untrusted signups.
 
 ## Next steps
 
-- Password reset, email verification, and rate limiting on auth endpoints.
+- Password reset and email verification.
 - Background job queue for crawling/ingestion with retries and progress.
 - Configurable widget settings UI (welcome message, color, position) — the
   `WidgetSettings` model already exists.

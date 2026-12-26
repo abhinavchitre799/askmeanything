@@ -1,10 +1,14 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { ok, fail, safeMessage } from "@/lib/http";
+import { ok, fail, safeMessage, tooManyRequests } from "@/lib/http";
+import { LIMITS, hitAll } from "@/lib/rateLimit";
 import { extractTextFromUpload, ingestText } from "@/lib/documents";
 import { assertProjectInOrg, withOrgAuth } from "@/lib/orgScope";
 
 export const runtime = "nodejs";
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const TOO_LARGE = "Files can be up to 10 MB.";
 
 /**
  * POST /api/upload   accept a multipart file upload, extract its text, and
@@ -12,6 +16,16 @@ export const runtime = "nodejs";
  */
 export const POST = withOrgAuth(async (req: NextRequest, _ctx, organizationId) => {
   try {
+    const limit = hitAll([
+      { key: `uploadPerOrg:${organizationId}`, rule: LIMITS.uploadPerOrg },
+    ]);
+    if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
+
+    // Reject on the declared size before buffering the body (allowing for
+    // multipart overhead), then on the file's real size below.
+    const declared = Number(req.headers.get("content-length") ?? 0);
+    if (declared > MAX_UPLOAD_BYTES + 100_000) return fail(TOO_LARGE, 413);
+
     const form = await req.formData();
     const projectId = form.get("projectId");
     const file = form.get("file");
@@ -22,6 +36,7 @@ export const POST = withOrgAuth(async (req: NextRequest, _ctx, organizationId) =
     if (!(file instanceof File)) {
       return fail("file is required", 400);
     }
+    if (file.size > MAX_UPLOAD_BYTES) return fail(TOO_LARGE, 413);
 
     const project = await assertProjectInOrg(prisma, projectId, organizationId);
     if (!project) {

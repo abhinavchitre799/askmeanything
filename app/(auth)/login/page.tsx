@@ -43,7 +43,11 @@ function LoginForm() {
         redirect: false,
       });
       if (!result || result.error) {
-        setError("Invalid email or password.");
+        setError(
+          result?.code === "rate_limited"
+            ? "Too many attempts. Please wait 15 minutes and try again."
+            : "Invalid email or password."
+        );
         return;
       }
       router.push(callbackUrl);

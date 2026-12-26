@@ -1,91 +1,39 @@
 /**
- * Origin allowlisting for the public widget endpoint.
+ * Origin allowlisting for the public widget endpoint, so a project id copied
+ * out of a customer's page source can't be used to run their widget (and spend
+ * their AI quota) on someone else's site.
  *
- * The widget is embedded cross-domain, so /api/chat must send CORS headers.
- * It previously sent `Access-Control-Allow-Origin: *`, which let anyone lift a
- * customer's projectId out of their page source and serve the widget from
- * their own site, spending the project owner's quota.
- *
- * SCOPE, honestly: the Origin header is set by browsers and cannot be forged
- * by page JavaScript, so this reliably stops the "embed someone else's widget"
- * case. It does NOT stop a script with curl, which can omit or fake the header
- * entirely. Rate limiting (lib/rateLimit.ts) and per-plan usage caps are what
- * defend against that. Treat this as scoping, not as a security boundary.
+ * SCOPE: browsers set the Origin header and page JavaScript can't forge it, so
+ * this stops embedding on other sites. A script outside a browser can omit or
+ * fake it; rate limiting (lib/rateLimit.ts) covers that case.
  */
-
-/** Normalize a stored domain into an origin host, or null if unusable. */
-function toHost(domain: string): string | null {
-  const trimmed = domain.trim().toLowerCase();
-  if (!trimmed) return null;
-  try {
-    // Accept bare hosts ("example.com"), full URLs, and host:port forms.
-    const withScheme = /^[a-z]+:\/\//.test(trimmed)
-      ? trimmed
-      : `https://${trimmed}`;
-    const url = new URL(withScheme);
-    return url.host || null;
-  } catch {
-    return null;
-  }
-}
+import { domainToHost } from "@/lib/domain";
 
 /**
- * Origins a project's widget may be served from, derived from Project.domain.
+ * May a page at `requestOrigin` use a project's widget?
  *
- * Both schemes are allowed because customers legitimately test over plain
- * http before their TLS is set up, and `www.` is included because a domain
- * typed as "example.com" is nearly always also served at "www.example.com".
+ * - No Origin header: yes (not a browser; rate limits still apply).
+ * - Served by this app itself (`ownHost`): yes, for the bundled demo pages.
+ * - No usable domain on the project: yes, since domain is optional.
+ * - Otherwise the site must be the project's domain or a subdomain of it.
+ *   http and https both count, as sites are often tested before TLS is set up.
  */
-export function allowedOriginsForDomain(domain: string | null): string[] {
-  if (!domain) return [];
-  const host = toHost(domain);
-  if (!host) return [];
-
-  const hosts = new Set<string>([host]);
-  if (host.startsWith("www.")) hosts.add(host.slice(4));
-  else hosts.add(`www.${host}`);
-
-  const origins: string[] = [];
-  for (const h of hosts) {
-    origins.push(`https://${h}`);
-    origins.push(`http://${h}`);
-  }
-  return origins;
-}
-
-export interface OriginDecision {
-  /** False only when an Origin was presented and it is not allowed. */
-  allow: boolean;
-  /** Value for Access-Control-Allow-Origin, or null to omit the header. */
-  headerValue: string | null;
-}
-
-/**
- * Decide whether a request may use a project's widget.
- *
- * - No domain configured on the project -> allow any origin. Domain is an
- *   optional field, so requiring it here would break every existing project.
- * - No Origin header -> allow. Non-browser callers (the documented curl
- *   example, server-side integrations, health checks) send none, and there is
- *   nothing meaningful to check. Rate limits still apply.
- * - Origin present and allowed -> echo it back, never "*", so credentials and
- *   caches behave correctly.
- * - Origin present and not allowed -> reject.
- */
-export function decideOrigin(
+export function isOriginAllowed(
   requestOrigin: string | null,
-  domain: string | null
-): OriginDecision {
-  const allowlist = allowedOriginsForDomain(domain);
+  domain: string | null,
+  ownHost: string | null
+): boolean {
+  if (!requestOrigin) return true;
 
-  if (allowlist.length === 0) {
-    return { allow: true, headerValue: requestOrigin || "*" };
-  }
-  if (!requestOrigin) {
-    return { allow: true, headerValue: null };
-  }
+  const allowed = domain ? domainToHost(domain) : null;
+  if (!allowed) return true;
 
-  const normalized = requestOrigin.trim().toLowerCase().replace(/\/+$/, "");
-  const allow = allowlist.includes(normalized);
-  return { allow, headerValue: allow ? requestOrigin : null };
+  let host: string;
+  try {
+    host = new URL(requestOrigin).host;
+  } catch {
+    return false; // e.g. "null" from a sandboxed frame
+  }
+  const base = allowed.replace(/^www\./, "");
+  return host === ownHost || host === base || host.endsWith(`.${base}`);
 }

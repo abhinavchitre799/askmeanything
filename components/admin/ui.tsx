@@ -178,6 +178,14 @@ export const api = {
     });
     return parse(res);
   },
+  async patch(url: string, body: unknown) {
+    const res = await fetch(url, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return parse(res);
+  },
   async postForm(url: string, formData: FormData) {
     const res = await fetch(url, {
       method: "POST",

@@ -1,8 +1,14 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import authConfig from "./auth.config";
 import { prisma } from "@/lib/prisma";
+import { LIMITS, clientIp, hitAll } from "@/lib/rateLimit";
+
+/** Surfaces to the login page as result.code === "rate_limited". */
+class TooManyLogins extends CredentialsSignin {
+  code = "rate_limited";
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -13,7 +19,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: {},
         password: {},
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         const email =
           typeof credentials?.email === "string"
             ? credentials.email.trim().toLowerCase()
@@ -23,6 +29,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             ? credentials.password
             : null;
         if (!email || !password) return null;
+
+        const ip = clientIp(request);
+        const limit = hitAll([
+          { key: `login:${ip}:${email}`, rule: LIMITS.loginPerIpAndEmail },
+          { key: `login:ip:${ip}`, rule: LIMITS.loginPerIp },
+          { key: `login:email:${email}`, rule: LIMITS.loginPerEmail },
+        ]);
+        if (!limit.allowed) throw new TooManyLogins();
 
         const user = await prisma.user.findUnique({ where: { email } });
         if (!user) return null;

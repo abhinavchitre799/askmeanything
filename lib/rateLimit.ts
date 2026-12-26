@@ -111,3 +111,22 @@ export function clientIp(req: Request): string {
 export function __resetRateLimits() {
   buckets.clear();
 }
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** Every limit in one place. */
+export const LIMITS = {
+  chatPerIp: { limit: 15, windowMs: MINUTE },
+  chatPerProject: { limit: 60, windowMs: MINUTE },
+  chatPerProjectDaily: { limit: 2000, windowMs: DAY },
+  signupPerIp: { limit: 10, windowMs: HOUR },
+  signupTotal: { limit: 200, windowMs: HOUR },
+  loginPerIpAndEmail: { limit: 10, windowMs: 15 * MINUTE },
+  loginPerIp: { limit: 50, windowMs: 15 * MINUTE },
+  loginPerEmail: { limit: 50, windowMs: 15 * MINUTE },
+  crawlPerOrg: { limit: 30, windowMs: HOUR },
+  uploadPerOrg: { limit: 60, windowMs: HOUR },
+  keyTestPerOrg: { limit: 20, windowMs: 10 * MINUTE },
+} satisfies Record<string, RateRule>;

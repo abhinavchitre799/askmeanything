@@ -2,13 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { fail } from "@/lib/http";
+import { fail, tooManyRequests } from "@/lib/http";
+import { isOriginAllowed } from "@/lib/originCheck";
+import { LIMITS, clientIp, hitAll } from "@/lib/rateLimit";
 import { chatRequestSchema, formatZodError } from "@/lib/validation";
 import { generateAnswer } from "@/lib/answer";
+import { LlmError } from "@/lib/llm";
+import { isTransientLlmError } from "@/lib/llm/retry";
 
 export const runtime = "nodejs";
 
-/** Add permissive CORS headers so the embeddable widget can call cross-origin. */
+/**
+ * CORS headers for the cross-origin widget. "*" is safe: no cookies are used,
+ * and POST rejects sites a project doesn't allow with a readable error.
+ */
 function withCors<T extends NextResponse>(res: T): T {
   res.headers.set("Access-Control-Allow-Origin", "*");
   res.headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -27,7 +34,14 @@ export function OPTIONS() {
  */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const ipLimit = hitAll([
+      { key: `chat:ip:${clientIp(req)}`, rule: LIMITS.chatPerIp },
+    ]);
+    if (!ipLimit.allowed) {
+      return withCors(tooManyRequests(ipLimit.retryAfterSec));
+    }
+
+    const body = await req.json().catch(() => null);
     const parsed = chatRequestSchema.safeParse(body);
     if (!parsed.success) {
       return withCors(fail(formatZodError(parsed.error), 400));
@@ -36,10 +50,27 @@ export async function POST(req: NextRequest) {
 
     const project = await prisma.project.findUnique({
       where: { id: projectId },
-      select: { id: true },
+      select: { id: true, domain: true },
     });
     if (!project) {
       return withCors(fail("Unknown project", 404));
+    }
+    if (
+      !isOriginAllowed(
+        req.headers.get("origin"),
+        project.domain,
+        req.headers.get("host")
+      )
+    ) {
+      return withCors(fail("This chat isn't enabled for this website.", 403));
+    }
+
+    const projectLimit = hitAll([
+      { key: `chat:project:${projectId}`, rule: LIMITS.chatPerProject },
+      { key: `chat:day:${projectId}`, rule: LIMITS.chatPerProjectDaily },
+    ]);
+    if (!projectLimit.allowed) {
+      return withCors(tooManyRequests(projectLimit.retryAfterSec));
     }
 
     const visitorId = parsed.data.visitorId || randomUUID();
@@ -98,6 +129,14 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     // Log server-side; return a safe generic message to the visitor.
     console.error("[chat] failed to answer question", err);
+    if (
+      isTransientLlmError(err) ||
+      (err instanceof LlmError && err.code === "rate_limited")
+    ) {
+      return withCors(
+        fail("The assistant is busy right now. Please try again in a minute.", 503)
+      );
+    }
     return withCors(
       fail("Sorry, something went wrong answering your question.", 500)
     );

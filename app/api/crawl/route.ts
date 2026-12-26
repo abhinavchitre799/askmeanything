@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { ok, fail, safeMessage } from "@/lib/http";
+import { ok, fail, safeMessage, tooManyRequests } from "@/lib/http";
+import { LIMITS, hitAll } from "@/lib/rateLimit";
 import { createCrawlSchema, formatZodError } from "@/lib/validation";
 import { runCrawl } from "@/lib/crawler";
 import { assertProjectInOrg, withOrgAuth } from "@/lib/orgScope";
@@ -13,6 +14,11 @@ export const runtime = "nodejs";
  */
 export const POST = withOrgAuth(async (req: NextRequest, _ctx, organizationId) => {
   try {
+    const limit = hitAll([
+      { key: `crawlPerOrg:${organizationId}`, rule: LIMITS.crawlPerOrg },
+    ]);
+    if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
+
     const body = await req.json();
     const parsed = createCrawlSchema.safeParse(body);
     if (!parsed.success) {

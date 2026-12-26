@@ -13,6 +13,7 @@ import { decryptSecret } from "@/lib/crypto";
 import { LlmClient, LlmConfig, LlmError } from "./types";
 import { createOpenAiCompatibleClient } from "./openaiCompatibleClient";
 import { createGoogleGeminiClient } from "./googleGeminiClient";
+import { withRetries } from "./retry";
 
 export * from "./types";
 
@@ -20,9 +21,9 @@ export * from "./types";
 export function buildLlmClient(config: LlmConfig): LlmClient {
   switch (config.provider) {
     case "openai-compatible":
-      return createOpenAiCompatibleClient(config);
+      return withRetries(createOpenAiCompatibleClient(config));
     case "google-gemini":
-      return createGoogleGeminiClient(config);
+      return withRetries(createGoogleGeminiClient(config));
     default:
       throw new LlmError(
         "missing_config",

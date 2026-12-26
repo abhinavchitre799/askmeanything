@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { ok, fail, safeMessage } from "@/lib/http";
+import { ok, fail, safeMessage, tooManyRequests } from "@/lib/http";
+import { LIMITS, clientIp, hitAll } from "@/lib/rateLimit";
 import { signupSchema, formatZodError } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -14,6 +15,12 @@ export const runtime = "nodejs";
  */
 export async function POST(req: NextRequest) {
   try {
+    const limit = hitAll([
+      { key: `signup:ip:${clientIp(req)}`, rule: LIMITS.signupPerIp },
+      { key: "signup:all", rule: LIMITS.signupTotal },
+    ]);
+    if (!limit.allowed) return tooManyRequests(limit.retryAfterSec);
+
     const body = await req.json().catch(() => null);
     const parsed = signupSchema.safeParse(body);
     if (!parsed.success) {

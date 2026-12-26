@@ -1,5 +1,5 @@
 /**
- * SSRF protection for the crawler.
+ * SSRF protection for user-supplied URLs.
  *
  * Anyone can sign up and point a crawl at any URL, which turns this server
  * into a fetch proxy sitting inside our own network. Without this guard a
@@ -8,8 +8,8 @@
  * Postgres and admin API.
  *
  * Checks are done on the RESOLVED IP, not the hostname, because a public
- * hostname can resolve to a private address (DNS rebinding). Redirects are
- * followed manually by the caller so every hop gets checked too.
+ * hostname can resolve to a private address. Always fetch through
+ * lib/safeFetch.ts, which re-checks the connected IP and every redirect.
  */
 
 import { lookup } from "node:dns/promises";
@@ -103,7 +103,7 @@ function isPrivateIpv6(ip: string): boolean {
   return false;
 }
 
-function isPrivateIp(ip: string): boolean {
+export function isPrivateIp(ip: string): boolean {
   const version = isIP(ip);
   if (version === 4) return isPrivateIpv4(ip);
   if (version === 6) return isPrivateIpv6(ip);
@@ -113,9 +113,7 @@ function isPrivateIp(ip: string): boolean {
 /**
  * Decide whether the crawler may fetch this URL.
  *
- * Set ALLOW_PRIVATE_CRAWL_TARGETS=true to permit private addresses — needed
- * to crawl the bundled demo site on localhost during development. It must
- * stay off in production.
+ * See allowPrivateCrawlTargets() for when private addresses are permitted.
  */
 export async function checkCrawlUrl(rawUrl: string): Promise<UrlVerdict> {
   let url: URL;
