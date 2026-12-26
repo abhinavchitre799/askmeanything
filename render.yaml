@@ -6,6 +6,7 @@ services:
     name: askmeanything
     runtime: node
     plan: free
+    region: ohio # same region as the Neon database
     numInstances: 1
     buildCommand: npm ci --include=dev && npx prisma generate && npm run build && npx prisma migrate deploy
     startCommand: npm start
