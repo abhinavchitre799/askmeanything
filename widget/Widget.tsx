@@ -51,6 +51,7 @@ const WIDGET_CSS = `
 .ama-root {
   --ama-accent: #4f46e5;
   --ama-accent-contrast: #ffffff;
+  --ama-link: var(--ama-accent);
   --ama-bg: #ffffff;
   --ama-fg: #1f2937;
   --ama-muted: #6b7280;
@@ -138,7 +139,7 @@ const WIDGET_CSS = `
   letter-spacing: 0.04em; color: var(--ama-muted); margin-bottom: 1px;
 }
 .ama-source {
-  font-size: 12px; color: var(--ama-accent); text-decoration: none;
+  font-size: 12px; color: var(--ama-link); text-decoration: none;
   word-wrap: break-word; overflow-wrap: anywhere;
 }
 .ama-source[href] { text-decoration: underline; }
@@ -229,6 +230,17 @@ function getVisitorId(): string {
   }
 }
 
+/** Whether white text would be hard to read on a #rrggbb color. */
+function isLightColor(color: string): boolean {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color.trim());
+  if (!match) return false;
+  const [r, g, b] = match.slice(1).map((part) => {
+    const c = parseInt(part, 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3;
+}
+
 function generateId(): string {
   try {
     if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -294,7 +306,13 @@ export function mountWidget(options: MountWidgetOptions): void {
   shadow.appendChild(style);
 
   const root = el("div", "ama-root");
-  if (accentColor) root.style.setProperty("--ama-accent", accentColor);
+  if (accentColor) {
+    root.style.setProperty("--ama-accent", accentColor);
+    if (isLightColor(accentColor)) {
+      root.style.setProperty("--ama-accent-contrast", "#1f2937");
+      root.style.setProperty("--ama-link", "var(--ama-fg)");
+    }
+  }
   shadow.appendChild(root);
 
   // ----- Build UI -----

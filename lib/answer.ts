@@ -11,6 +11,7 @@
 import { getLlmClientForProject } from "@/lib/llm";
 import {
   SYSTEM_PROMPT,
+  NO_ANSWER_MARK,
   NO_CONTEXT_FALLBACK,
   buildAnswerUserMessage,
   type ContextChunk,
@@ -81,6 +82,19 @@ function buildSources(
   return sources;
 }
 
+/**
+ * The widget shows plain text, so tidy up Markdown and source numbers the
+ * model adds despite being asked not to.
+ */
+function toPlainText(reply: string): string {
+  return reply
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/^\s*[*•]\s+/gm, "- ")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\s*\(?\[\d+(?:,\s*\d+)*\](?:,?\s*\[\d+\])*\)?/g, "")
+    .trim();
+}
+
 /** Retrieved chunks are "sufficient" when the best similarity clears the threshold. */
 function isSufficient(chunks: RetrievedChunk[]): boolean {
   if (chunks.length === 0) return false;
@@ -138,7 +152,7 @@ export async function generateAnswer(
   }));
 
   const llm = await getLlmClientForProject(projectId);
-  const answer = await llm.createChatCompletion({
+  const reply = await llm.createChatCompletion({
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: buildAnswerUserMessage(question, contextChunks) },
@@ -147,9 +161,11 @@ export async function generateAnswer(
     maxTokens: 800,
   });
 
+  const answered = !reply.includes(NO_ANSWER_MARK);
   return {
-    answer,
-    sources: buildSources(chunks),
+    answer: toPlainText(reply.replace(NO_ANSWER_MARK, "")) || NO_CONTEXT_FALLBACK,
+    // Links under "I couldn't find that" would only mislead.
+    sources: answered ? buildSources(chunks) : [],
     usedContext: true,
     liveCrawled,
   };

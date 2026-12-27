@@ -41,6 +41,9 @@ services:
         sync: false
       - key: EMAIL_FROM
         sync: false
+      # Optional: the website whose chat runs on our own homepage.
+      - key: HOMEPAGE_PROJECT_ID
+        sync: false
       # Payments: see "Taking payments" in the README. Blank = free plan only.
       - key: STRIPE_SECRET_KEY
         sync: false

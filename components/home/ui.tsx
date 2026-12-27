@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { isBillingEnabled } from "@/lib/billing";
+import { getHomepageProjectId } from "@/lib/env";
 import { PLANS } from "@/lib/usage";
+import { LiveChat, OpenChatButton } from "./LiveChat";
 import { PERSONAS } from "./content";
 import { body, display } from "./fonts";
 import styles from "./home.module.css";
@@ -31,6 +33,18 @@ export function SignUpLink({
   );
 }
 
+/** Shown only when the homepage has its own chat. */
+export function AskThisSite() {
+  if (!getHomepageProjectId()) return null;
+  return (
+    <OpenChatButton
+      className={`rounded-md border border-[#3b5660] px-6 py-3.5 font-semibold text-moon hover:border-lamp ${focus}`}
+    >
+      Ask this website
+    </OpenChatButton>
+  );
+}
+
 export function Heading({ children }: { children: React.ReactNode }) {
   return (
     <h2 className="font-display text-balance text-3xl leading-tight text-moon sm:text-5xl">
@@ -41,6 +55,7 @@ export function Heading({ children }: { children: React.ReactNode }) {
 
 /** Header, footer and colours shared by the public pages. */
 export function Shell({ children }: { children: React.ReactNode }) {
+  const projectId = getHomepageProjectId();
   return (
     <div
       className={`${display.variable} ${body.className} overflow-x-clip bg-night text-mist`}
@@ -85,6 +100,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </Link>
         </nav>
       </footer>
+      {projectId && <LiveChat projectId={projectId} />}
     </div>
   );
 }
@@ -109,7 +125,8 @@ export function Hero({
         </p>
         <div className="mb-14 mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
           <SignUpLink />
-          <span className="text-sm">No card needed</span>
+          <AskThisSite />
+          <span className="w-full text-sm">No card needed</span>
         </div>
       </div>
       {children}
@@ -128,7 +145,11 @@ export function Exchange({
   source?: string;
 }) {
   return (
-    <div className="space-y-3 rounded-xl border border-[#29424b] bg-dusk p-5">
+    // data-nosnippet: a made-up example our own chat shouldn't learn.
+    <div
+      data-nosnippet=""
+      className="space-y-3 rounded-xl border border-[#29424b] bg-dusk p-5"
+    >
       <p className="ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-sm bg-lamp px-4 py-2.5 text-night">
         {question}
       </p>

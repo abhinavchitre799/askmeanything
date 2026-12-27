@@ -12,6 +12,7 @@
   /* Theming */
   --ama-accent: #4f46e5;
   --ama-accent-contrast: #ffffff;
+  --ama-link: var(--ama-accent);
   --ama-bg: #ffffff;
   --ama-fg: #1f2937;
   --ama-muted: #6b7280;
@@ -224,7 +225,7 @@
 
 .ama-source {
   font-size: 12px;
-  color: var(--ama-accent);
+  color: var(--ama-link);
   text-decoration: none;
   word-wrap: break-word;
   overflow-wrap: anywhere;

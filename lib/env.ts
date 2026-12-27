@@ -134,3 +134,8 @@ export function isJavaScriptRenderingEnabled(): boolean {
 export function isEmailConfirmationRequired(): boolean {
   return optionalString("REQUIRE_EMAIL_CONFIRMATION") === "true";
 }
+
+/** The website in this app whose chat runs on our own homepage, if any. */
+export function getHomepageProjectId(): string | null {
+  return optionalString("HOMEPAGE_PROJECT_ID") ?? null;
+}

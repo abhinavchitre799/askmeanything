@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Film } from "@/components/home/Film";
 import { Building, SceneTop } from "@/components/home/Scene";
+import { getHomepageProjectId } from "@/lib/env";
 import { PERSONAS } from "@/components/home/content";
 import styles from "@/components/home/home.module.css";
 import {
@@ -101,6 +102,12 @@ export default function HomePage() {
               source. When your website doesn&rsquo;t cover something, the chat
               is told not to guess. It says so and points people to you.
             </p>
+            {getHomepageProjectId() && (
+              <p className="mt-4 max-w-prose text-lg leading-relaxed">
+                Don&rsquo;t take our word for it. This website runs the same
+                chat, so open it in the corner and ask about pricing or setup.
+              </p>
+            )}
           </div>
           <div className="space-y-5">
             <Exchange

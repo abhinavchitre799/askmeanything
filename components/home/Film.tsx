@@ -60,7 +60,7 @@ export function Film({ story }: { story: Story }) {
   const showSite = now >= AT.show;
 
   return (
-    <figure className={styles.film}>
+    <figure className={styles.film} data-nosnippet="">
       <div className={styles.stage} aria-hidden="true">
         <div className={styles.scene} data-on={!showSite}>
           <p className={styles.sceneTitle}>

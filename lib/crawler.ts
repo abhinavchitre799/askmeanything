@@ -209,7 +209,7 @@ function extractFromHtml(html: string, url: string): ExtractedPage {
   // Strip boilerplate and non-content elements before reading text.
   $(
     "script, style, nav, footer, header, noscript, svg, form, iframe, " +
-      "[role=navigation], .cookie, .cookie-banner, #cookie"
+      "[role=navigation], [data-nosnippet], .cookie, .cookie-banner, #cookie"
   ).remove();
 
   // Prefer main/article content; fall back to the body.
