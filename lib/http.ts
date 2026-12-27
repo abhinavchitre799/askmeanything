@@ -5,6 +5,17 @@ export function ok<T>(data: T, status = 200) {
   return NextResponse.json(data, { status });
 }
 
+/**
+ * CORS headers for the cross-origin widget. "*" is safe: no cookies are used,
+ * and the routes reject sites a project doesn't allow with a readable error.
+ */
+export function withCors<T extends NextResponse>(res: T): T {
+  res.headers.set("Access-Control-Allow-Origin", "*");
+  res.headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.headers.set("Access-Control-Allow-Headers", "Content-Type");
+  return res;
+}
+
 /** 429 response for a tripped rate limit. */
 export function tooManyRequests(retryAfterSec: number) {
   const res = fail("Too many requests. Please wait a moment and try again.", 429);

@@ -27,16 +27,16 @@ export default function PrivacyPage() {
         <List
           items={[
             "The questions you type and the answers you get. The business can read them in its dashboard.",
-            "A random ID kept in your browser’s local storage, so your messages stay in one conversation. It isn’t linked to your name, and we don’t use it to follow you to other companies’ websites.",
+            "A random ID kept in your browser’s local storage, so your messages stay in one conversation. We don’t use it to follow you to other companies’ websites.",
+            "Your email address, and your name if you add it, if you choose to leave them so the business can reply. The chat may offer this, for example when it can’t answer, but you never have to. We pass them to the business with your conversation, and it decides how to use them.",
           ]}
         />
         <p>
-          We don&rsquo;t ask for your name or contact details. Please don&rsquo;t
-          type passwords, card numbers, health details or other sensitive
+          Please don&rsquo;t type passwords, card numbers, health details or other sensitive
           information into the chat.
         </p>
         <p>
-          To see or delete a conversation, contact the business whose website you
+          To see or delete a conversation or your contact details, contact the business whose website you
           were on. You can also contact us, and we&rsquo;ll help them respond.
         </p>
       </Section>
@@ -56,7 +56,8 @@ export default function PrivacyPage() {
       <Section title="What we use it for">
         <p>
           To run the service: answering questions, showing customers their
-          conversations, keeping accounts secure, preventing abuse, taking
+          conversations, passing on visitors&rsquo; contact details, keeping
+          accounts secure, preventing abuse, taking
           payment and sending emails about your account. We don&rsquo;t sell
           personal information, show ads or use it to advertise to you elsewhere.
         </p>
@@ -75,7 +76,7 @@ export default function PrivacyPage() {
             "Render runs our servers.",
             "Neon stores our database.",
             "Stripe takes payments.",
-            "An email provider sends messages such as password resets.",
+            "An email provider sends messages such as password resets and visitors’ contact details.",
           ]}
         />
         <p>
@@ -98,9 +99,10 @@ export default function PrivacyPage() {
 
       <Section title="How long we keep it">
         <p>
-          Customers&rsquo; content and conversations stay until the customer
-          removes the website from their dashboard, which deletes both, or asks us
-          to close their account. Copies in backups and server logs are removed
+          Customers&rsquo; content, conversations and visitors&rsquo; contact
+          details stay until the customer removes the website from their
+          dashboard, which deletes them all, or asks us to close their account.
+          Customers can also delete one visitor&rsquo;s contact details. Copies in backups and server logs are removed
           later, as those expire. We may keep payment records for as long as tax
           law requires.
         </p>

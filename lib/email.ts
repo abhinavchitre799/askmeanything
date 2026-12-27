@@ -13,6 +13,8 @@ interface Email {
   to: string;
   subject: string;
   text: string;
+  /** Where replies go, if not to `from`. */
+  replyTo?: string;
 }
 
 interface Provider {
@@ -30,7 +32,10 @@ function getProvider(): Provider | null {
       name: "Resend",
       url: "https://api.resend.com/emails",
       headers: { Authorization: `Bearer ${resendKey}` },
-      body: (email) => email,
+      body: ({ replyTo, ...email }) => ({
+        ...email,
+        ...(replyTo && { reply_to: replyTo }),
+      }),
     };
   }
   const brevoKey = process.env.BREVO_API_KEY?.trim();
@@ -39,11 +44,12 @@ function getProvider(): Provider | null {
       name: "Brevo",
       url: "https://api.brevo.com/v3/smtp/email",
       headers: { "api-key": brevoKey },
-      body: ({ from, to, subject, text }) => ({
+      body: ({ from, to, subject, text, replyTo }) => ({
         sender: parseAddress(from),
         to: [{ email: to }],
         subject,
         textContent: text,
+        ...(replyTo && { replyTo: { email: replyTo } }),
       }),
     };
   }
@@ -66,7 +72,12 @@ export function canSendEmail(): boolean {
   );
 }
 
-async function sendEmail(to: string, subject: string, text: string) {
+async function sendEmail(
+  to: string,
+  subject: string,
+  text: string,
+  replyTo?: string
+) {
   const provider = getProvider();
   const from = process.env.EMAIL_FROM?.trim();
   if (!provider || !from) {
@@ -81,7 +92,7 @@ async function sendEmail(to: string, subject: string, text: string) {
   const res = await fetch(provider.url, {
     method: "POST",
     headers: { ...provider.headers, "Content-Type": "application/json" },
-    body: JSON.stringify(provider.body({ from, to, subject, text })),
+    body: JSON.stringify(provider.body({ from, to, subject, text, replyTo })),
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) {
@@ -127,5 +138,55 @@ export async function sendPasswordResetEmail(user: {
       "",
       "The link works once, for one hour. If this wasn't you, ignore this email and your password stays the same.",
     ].join("\n")
+  );
+}
+
+/** Tell a business about a visitor who left their email in its chat. */
+export async function sendLeadEmail(
+  to: string,
+  lead: {
+    website: string;
+    /** null when the plan's allowance is used up. */
+    contact: { email: string; name: string | null } | null;
+    question: string;
+    messages: { role: string; content: string }[];
+  }
+) {
+  const { website, contact, question, messages } = lead;
+  const app = getAppUrl();
+  // Indented, so nothing a visitor types can pass for our own words.
+  const quote = (text: string) =>
+    text.slice(0, 2000).replace(/\r?\n/g, "\n    ");
+  await sendEmail(
+    to,
+    `New lead from the chat on ${website}`,
+    [
+      `Someone left their email in the chat on ${website}.`,
+      "",
+      ...(contact
+        ? [
+            `Email: ${contact.email}`,
+            ...(contact.name ? [`Name: ${contact.name}`] : []),
+            "",
+            "Reply to this email to answer them.",
+          ]
+        : [
+            "Your plan's leads for this month are used up, so their contact details are hidden. Upgrade to see them:",
+            `${app}/admin/billing`,
+          ]),
+      "",
+      "They asked:",
+      `    ${quote(question)}`,
+      "",
+      "The conversation:",
+      ...messages.map(
+        (m) => `  ${m.role === "user" ? "Visitor" : "Chat"}: ${quote(m.content)}`
+      ),
+      "",
+      `All your leads: ${app}/admin/leads`,
+      "",
+      "You're getting this because this address receives the leads for this website on AskMeAnything. You can change that on the Leads page.",
+    ].join("\n"),
+    contact?.email
   );
 }

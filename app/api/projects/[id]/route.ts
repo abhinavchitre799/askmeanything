@@ -22,7 +22,7 @@ export const GET = withOrgAuth<Ctx>(async (_req, { params }, organizationId) => 
   }
 });
 
-/** PATCH the project's domain, which decides where its widget may run. */
+/** PATCH the project's settings: where its widget may run, and its leads. */
 export const PATCH = withOrgAuth<Ctx>(
   async (req: NextRequest, { params }, organizationId) => {
     try {
@@ -41,7 +41,7 @@ export const PATCH = withOrgAuth<Ctx>(
       return ok(
         await prisma.project.update({
           where: { id: params.id },
-          data: { domain: parsed.data.domain },
+          data: parsed.data,
         })
       );
     } catch (err) {

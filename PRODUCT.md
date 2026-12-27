@@ -14,8 +14,8 @@ chat bubble appears in the corner of your site. Visitors can type any question,
 and the receptionist answers them — using only what it read — and shows links
 back to where it found the answer.
 
-If it doesn't know something, it says so honestly and suggests contacting you,
-instead of inventing an answer.
+If it doesn't know something, it says so honestly and offers to take the
+visitor's email so you can reply, instead of inventing an answer.
 
 ---
 
@@ -23,6 +23,8 @@ instead of inventing an answer.
 
 - **Visitors get instant answers** at 2am without waiting for support.
 - **You stop answering the same questions** over and over.
+- **You get leads.** Visitors who want a demo, a price or a person can leave their
+  email, and you get it with the whole conversation.
 - **No wrong answers.** It only speaks from your real content, with sources.
 - **One line to install.** Paste a single tag and it shows up on your site.
 - **Nothing technical to set up.** No AI account or key needed.
@@ -61,8 +63,8 @@ next person gets an instant answer. The knowledge base improves itself over time
 
 ## What it will *not* do (on purpose)
 
-- It **never collects personal info** — no name, email, phone, or "book a demo"
-  forms. No hidden lead capture anywhere.
+- It **never demands personal info** — visitors get answers without giving a name
+  or email. Leaving an email is always optional, and you can turn that form off.
 - It **never invents** facts, prices, or promises. If your content doesn't say
   it, the bubble won't claim it.
 - For sensitive topics (legal, billing, account-specific), it politely points
@@ -83,6 +85,7 @@ next person gets an instant answer. The knowledge base improves itself over time
 | | Free | Basic | Enterprise |
 |---|---|---|---|
 | Questions a month | 10 | 2,000 | Unlimited (fair use) |
+| Leads you can see a month | 3 | Unlimited | Unlimited |
 | Pages it can learn | 50 | 1,000 | 10,000 |
 | Websites | 1 | 3 | Unlimited |
 
@@ -94,7 +97,7 @@ next person gets an instant answer. The knowledge base improves itself over time
 - A PostgreSQL database (with the free `pgvector` add-on for the "memory").
 - One AI API key, used for all customers.
 - Optionally, an email service (Resend or Brevo) to confirm new customers'
-  addresses, and Stripe to take payments.
+  addresses, email leads and reset passwords, and Stripe to take payments.
 
 Full setup steps are in the [README](README.md).
 
@@ -102,11 +105,10 @@ Full setup steps are in the [README](README.md).
 
 ## The honest limitations (today)
 
-- There's no password reset yet.
 - Very large websites take a long time to read.
 
 ---
 
 *Short version: it reads your site and documents, answers visitors from that
 knowledge with sources, fills gaps by reading your live site on the fly, and
-never makes things up or collects personal data.*
+never makes things up.*

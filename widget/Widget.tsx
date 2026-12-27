@@ -8,7 +8,8 @@
  * The CSS lives inline as a template string (kept in sync with
  * `widget/styles.css`) so the esbuild step needs no special CSS loader config.
  *
- * No lead capture: the widget never asks for name/email/phone/company/contact.
+ * When the chat can't answer, or the visitor wants a person, it offers a form
+ * to leave an email address. Nothing requires filling it in.
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -35,6 +36,15 @@ interface ChatResponse {
   answer: string;
   sources: Source[];
   conversationId: string;
+  /** Show the "leave your email" form now, maybe later, or never. */
+  contactForm?: "offer" | "available" | "off";
+}
+
+/** What this visitor has done since opening the site, kept across its pages. */
+interface Visit {
+  questions: number;
+  formShown: boolean;
+  formSent: boolean;
 }
 
 const WIDGET_TITLE = "Ask me anything";
@@ -42,6 +52,8 @@ const WELCOME_MESSAGE = "Hi! Ask me anything about this site.";
 const GENERIC_ERROR = "Sorry, something went wrong. Please try again.";
 const VISITOR_STORAGE_KEY = "ama_visitor_id";
 const CONVERSATION_STORAGE_KEY = "ama_conversation_id";
+/** After this many questions, offer the form once even if all went well. */
+const QUESTIONS_BEFORE_OFFER = 4;
 
 /*
  * Widget CSS. Kept in sync with widget/styles.css. Inlined here so the bundle
@@ -144,6 +156,34 @@ const WIDGET_CSS = `
 }
 .ama-source[href] { text-decoration: underline; }
 .ama-source:not([href]) { color: var(--ama-muted); cursor: default; }
+
+.ama-form {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px;
+  border: 1px solid var(--ama-border); border-radius: 14px;
+}
+.ama-form__title { margin: 0; font-weight: 600; }
+.ama-form__field {
+  width: 100%; border: 1px solid var(--ama-border); border-radius: 10px;
+  padding: 9px 11px; font-family: inherit; font-size: 14px; line-height: 1.4;
+  color: var(--ama-fg); background: var(--ama-bg); outline: none;
+}
+.ama-form__field:focus {
+  border-color: var(--ama-accent); box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.15);
+}
+.ama-form__note { margin: 0; font-size: 11px; line-height: 1.4; color: var(--ama-muted); }
+.ama-form__error { margin: 0; font-size: 13px; color: var(--ama-error-fg); }
+.ama-form__error:empty { display: none; }
+.ama-form__buttons { display: flex; gap: 8px; }
+.ama-form__send, .ama-form__dismiss {
+  border: none; border-radius: 10px; padding: 9px 14px; font-family: inherit;
+  font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.ama-form__send { background: var(--ama-accent); color: var(--ama-accent-contrast); }
+.ama-form__send:disabled { opacity: 0.5; cursor: not-allowed; }
+.ama-form__dismiss { background: transparent; color: var(--ama-muted); font-weight: 400; }
+.ama-form__send:focus-visible, .ama-form__dismiss:focus-visible {
+  outline: 2px solid var(--ama-accent); outline-offset: 2px;
+}
 
 .ama-typing {
   align-self: flex-start; display: inline-flex; align-items: center; gap: 4px;
@@ -298,6 +338,8 @@ export function mountWidget(options: MountWidgetOptions): void {
   let error: string | null = null;
   let conversationId: string | null = readStoredConversationId();
   let isOpen = false;
+  const visit = readVisit(projectId);
+  let formOpen = false;
   const visitorId = getVisitorId();
 
   // ----- Shadow host -----
@@ -326,6 +368,8 @@ export function mountWidget(options: MountWidgetOptions): void {
     onClose: close,
     onSend: handleSend,
   });
+
+  const form = createForm();
 
   root.appendChild(bubble);
   root.appendChild(panel);
@@ -438,6 +482,78 @@ export function mountWidget(options: MountWidgetOptions): void {
     };
   }
 
+  /** The "leave your email" form. One element, so typed text survives redraws. */
+  function createForm() {
+    const formEl = el("form", "ama-form", { novalidate: "" });
+    const title = el("p", "ama-form__title");
+    title.textContent = "Leave your email and we'll get back to you.";
+    const email = el("input", "ama-form__field", {
+      type: "email",
+      placeholder: "Your email",
+      "aria-label": "Your email",
+      autocomplete: "email",
+      maxlength: "254",
+    });
+    const name = el("input", "ama-form__field", {
+      type: "text",
+      placeholder: "Your name (optional)",
+      "aria-label": "Your name (optional)",
+      autocomplete: "name",
+      maxlength: "100",
+    });
+    const err = el("p", "ama-form__error", { role: "alert" });
+    const buttons = el("div", "ama-form__buttons");
+    const send = el("button", "ama-form__send", { type: "submit" });
+    send.textContent = "Send";
+    const dismiss = el("button", "ama-form__dismiss", { type: "button" });
+    dismiss.textContent = "No thanks";
+    dismiss.addEventListener("click", () => {
+      formOpen = false;
+      renderMessages();
+      input.focus();
+    });
+    buttons.append(send, dismiss);
+    const about = el("p", "ama-form__note");
+    about.textContent = "This website's team will get your email and this chat.";
+
+    formEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const address = email.value.trim();
+      if (!looksLikeEmail(address)) {
+        err.textContent = "Enter an email like name@example.com.";
+        email.focus();
+        return;
+      }
+      err.textContent = "";
+      send.disabled = true;
+      try {
+        await post("/api/leads", {
+          projectId,
+          visitorId,
+          conversationId,
+          email: address,
+          name: name.value.trim(),
+        });
+        formOpen = false;
+        visit.formSent = true;
+        storeVisit(projectId, visit);
+        messages.push({
+          role: "assistant",
+          content: `Thanks! We've passed your question on, with ${address} to reply to.`,
+        });
+        renderMessages();
+        input.focus();
+      } catch (error) {
+        err.textContent = (error as Error).message;
+      } finally {
+        send.disabled = false;
+      }
+    });
+
+    formEl.append(title, email, name, err, buttons, about);
+    return { el: formEl, email };
+  }
+
   /* ---------- Rendering ---------- */
 
   function renderMessages(): void {
@@ -460,6 +576,7 @@ export function mountWidget(options: MountWidgetOptions): void {
         "</div>";
     }
     messagesEl.innerHTML = html;
+    if (formOpen && !loading) messagesEl.appendChild(form.el);
     // Scroll to the newest content.
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
@@ -529,6 +646,14 @@ export function mountWidget(options: MountWidgetOptions): void {
     error = null;
     renderError();
 
+    // Some people type their email into the chat instead of the form.
+    if (formOpen && looksLikeEmail(text)) {
+      form.email.value = text;
+      form.el.requestSubmit();
+      return;
+    }
+    formOpen = false;
+
     messages.push({ role: "user", content: text });
     renderMessages();
     setLoading(true);
@@ -544,6 +669,15 @@ export function mountWidget(options: MountWidgetOptions): void {
         conversationId = res.conversationId;
         storeConversationId(res.conversationId);
       }
+      visit.questions += 1;
+      formOpen =
+        !visit.formSent &&
+        (res.contactForm === "offer" ||
+          (res.contactForm === "available" &&
+            !visit.formShown &&
+            visit.questions >= QUESTIONS_BEFORE_OFFER));
+      visit.formShown ||= formOpen;
+      storeVisit(projectId, visit);
     } catch (e) {
       error = (e instanceof Error && e.message) || GENERIC_ERROR;
       renderError();
@@ -552,17 +686,21 @@ export function mountWidget(options: MountWidgetOptions): void {
     }
   }
 
-  async function sendMessage(text: string): Promise<ChatResponse> {
+  function sendMessage(text: string): Promise<ChatResponse> {
+    return post("/api/chat", {
+      projectId,
+      visitorId,
+      messages: [{ role: "user", content: text }],
+    });
+  }
+
+  async function post<T>(path: string, body: object): Promise<T> {
     let res: Response;
     try {
-      res = await fetch(`${appOrigin}/api/chat`, {
+      res = await fetch(`${appOrigin}${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          projectId,
-          visitorId,
-          messages: [{ role: "user", content: text }],
-        }),
+        body: JSON.stringify(body),
       });
     } catch {
       // Network-level failure (offline, CORS, DNS, etc.).
@@ -580,7 +718,7 @@ export function mountWidget(options: MountWidgetOptions): void {
       throw new Error(serverMsg || GENERIC_ERROR);
     }
 
-    return (await res.json()) as ChatResponse;
+    return (await res.json()) as T;
   }
 }
 
@@ -600,6 +738,32 @@ function storeConversationId(id: string): void {
   } catch {
     /* ignore */
   }
+}
+
+/* ---------- What the visitor has done this visit ---------- */
+
+const visitKey = (projectId: string) => `ama_visit_${projectId}`;
+
+function readVisit(projectId: string): Visit {
+  const fresh = { questions: 0, formShown: false, formSent: false };
+  try {
+    const stored = window.sessionStorage.getItem(visitKey(projectId));
+    return { ...fresh, ...JSON.parse(stored ?? "{}") };
+  } catch {
+    return fresh;
+  }
+}
+
+function storeVisit(projectId: string, visit: Visit): void {
+  try {
+    window.sessionStorage.setItem(visitKey(projectId), JSON.stringify(visit));
+  } catch {
+    /* ignore */
+  }
+}
+
+function looksLikeEmail(text: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text.trim());
 }
 
 /* ---------- Misc DOM helpers ---------- */

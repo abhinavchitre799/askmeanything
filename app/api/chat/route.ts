@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { fail, tooManyRequests } from "@/lib/http";
+import { fail, tooManyRequests, withCors } from "@/lib/http";
 import { isOriginAllowed } from "@/lib/originCheck";
 import { LIMITS, clientIp, hitAll } from "@/lib/rateLimit";
 import { chatRequestSchema, formatZodError } from "@/lib/validation";
@@ -13,17 +13,6 @@ import { consume, refund } from "@/lib/usage";
 import { isOrgVerified } from "@/lib/verification";
 
 export const runtime = "nodejs";
-
-/**
- * CORS headers for the cross-origin widget. "*" is safe: no cookies are used,
- * and POST rejects sites a project doesn't allow with a readable error.
- */
-function withCors<T extends NextResponse>(res: T): T {
-  res.headers.set("Access-Control-Allow-Origin", "*");
-  res.headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.headers.set("Access-Control-Allow-Headers", "Content-Type");
-  return res;
-}
 
 /** CORS preflight. */
 export function OPTIONS() {
@@ -36,7 +25,7 @@ const UNAVAILABLE =
 
 /**
  * POST /api/chat   visitor-facing Q&A endpoint. Errors are kept generic so we
- * never leak internals to anonymous visitors. No lead/contact info is collected.
+ * never leak internals to anonymous visitors.
  */
 export async function POST(req: NextRequest) {
   let refundQuestion: (() => Promise<void>) | null = null;
@@ -57,7 +46,12 @@ export async function POST(req: NextRequest) {
 
     const project = await prisma.project.findUnique({
       where: { id: projectId },
-      select: { id: true, domain: true, organizationId: true },
+      select: {
+        id: true,
+        domain: true,
+        organizationId: true,
+        leadsEnabled: true,
+      },
     });
     if (!project) {
       return withCors(fail("Unknown project", 404));
@@ -120,9 +114,10 @@ export async function POST(req: NextRequest) {
 
     // An empty knowledge base is NOT an error: generateAnswer returns a safe
     // fallback (usedContext:false) which we relay as a normal 200.
-    const { answer, sources } = await generateAnswer({
+    const { answer, sources, needsPerson } = await generateAnswer({
       projectId,
       question: content,
+      offersForm: project.leadsEnabled,
     });
     refundQuestion = null; // answered, so it counts
 
@@ -143,7 +138,18 @@ export async function POST(req: NextRequest) {
     });
 
     return withCors(
-      NextResponse.json({ answer, sources, conversationId }, { status: 200 })
+      NextResponse.json({
+        answer,
+        sources,
+        conversationId,
+        // Whether the widget shows its "leave your email" form: now, only if
+        // the visitor keeps asking, or never.
+        contactForm: !project.leadsEnabled
+          ? "off"
+          : needsPerson
+            ? "offer"
+            : "available",
+      })
     );
   } catch (err) {
     // Log server-side; return a safe generic message to the visitor.

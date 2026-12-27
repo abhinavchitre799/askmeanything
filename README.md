@@ -29,7 +29,8 @@ on demand** to look for the answer, indexes what it finds, and tries again.
 - **Embeddable widget** — vanilla JS, Shadow-DOM isolated, no React on the host.
 - **Plans** — free, basic and enterprise limits per organization
   (`lib/usage.ts`).
-- **No lead capture** — by design. See [No lead capture](#no-lead-capture).
+- **Leads** — visitors can leave their email when the chat can't help. See
+  [Leads](#leads).
 
 ## Tech stack
 
@@ -123,7 +124,7 @@ LLM_API_KEY=
 LLM_CHAT_MODEL=
 LLM_EMBEDDING_MODEL=
 
-# Password reset emails need EMAIL_FROM and one of the two keys below.
+# Password reset and lead emails need EMAIL_FROM and one of the two keys below.
 # "true" also makes new customers confirm their email first; EMAIL_FROM and one
 # key are then REQUIRED in production.
 REQUIRE_EMAIL_CONFIRMATION=false
@@ -237,7 +238,7 @@ vector index as website content. Answers cite the file name.
 ### View conversations
 
 **Admin → Conversations** lists visitor conversations; click one to see the
-messages and the sources cited for each answer. (There is no leads page.)
+messages and the sources cited for each answer.
 
 ---
 
@@ -281,17 +282,24 @@ assistant returns the safe "couldn't find that" message.
 
 ---
 
-## No lead capture
+## Leads
 
-This product **does not collect visitor contact details** — by design.
+The widget offers a "Leave your email and we'll get back to you" form:
 
-- Sales, pricing, demo, and support questions are answered from your content
-  where possible.
-- If the knowledge base (and live crawl) can't answer, the widget recommends
-  **contacting the company directly** — it never asks for a name, email, phone,
-  company, or any contact info.
-- There is **no `Lead` model, no `/api/leads`, no lead form, and no admin leads
-  page**. No CRM or email-notification logic exists anywhere in the codebase.
+- when the knowledge base (and live crawl) can't answer;
+- when the visitor asks for a demo, a price or a person. The model marks these
+  replies (`PERSON_MARK` in `lib/prompts.ts`);
+- once, after four questions in a visit.
+
+`POST /api/leads` saves the lead with the question, then emails it, with the
+conversation, to `Project.leadEmail` or else the account's own address. Emails
+need `EMAIL_FROM` and a Resend or Brevo key; without them leads only appear in
+**Admin → Leads**, where each website can also change the address or turn the form
+off.
+
+Free shows the contact details of 3 leads a month (`leads` in `lib/usage.ts`). Later
+ones are saved but hidden until the customer upgrades. Nothing is hidden while
+Stripe isn't set up.
 
 ---
 
@@ -302,11 +310,11 @@ app/
   page.tsx                         landing
   (auth)/                          login/  signup/  verify/  (no admin nav)
   admin/                           admin dashboard (session-gated)
-    layout.tsx  page.tsx  sources/  conversations/
+    layout.tsx  page.tsx  sources/  conversations/  leads/
   api/
     auth/[...nextauth]/  auth/signup/  auth/verify/  auth/resend-verification/
     account/  websites/  projects/  sources/  crawl/  upload/  chat/
-    admin/conversations/  admin/conversations/[id]/
+    admin/conversations/  admin/conversations/[id]/  admin/leads/  leads/
 components/
   admin/                           shared UI + project context + SignOutButton
 lib/
@@ -339,7 +347,8 @@ Provider errors are mapped to typed codes (`invalid_api_key`, `rate_limited`,
 - Project IDs are validated and retrieval is strictly scoped per project — chunks
   never cross project boundaries.
 - Raw internal errors are not exposed to visitors.
-- Only necessary conversation data is stored. No visitor contact info, no leads.
+- Only necessary conversation data is stored, plus the email and name a visitor
+  chooses to leave.
 
 ## Authentication & multi-tenancy
 

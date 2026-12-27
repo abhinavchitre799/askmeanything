@@ -210,6 +210,10 @@ export function Pricing({ note }: { note?: string }) {
                     </span>
                   )}
                 </li>
+                <li>
+                  {count(plan.leads, "lead")}
+                  {plan.leads !== null && " a month"}
+                </li>
                 <li>{count(plan.websites, "website")}</li>
                 <li>{count(plan.pages, "page")} read</li>
                 <li>{count(plan.uploads, "file upload")} a month</li>

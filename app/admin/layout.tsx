@@ -43,6 +43,12 @@ export default async function AdminLayout({
                   Conversations
                 </Link>
                 <Link
+                  href="/admin/leads"
+                  className="text-gray-600 hover:text-indigo-600"
+                >
+                  Leads
+                </Link>
+                <Link
                   href="/admin/billing"
                   className="text-gray-600 hover:text-indigo-600"
                 >

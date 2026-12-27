@@ -119,6 +119,9 @@ const DAY = 24 * HOUR;
 export const LIMITS = {
   chatPerIp: { limit: 15, windowMs: MINUTE },
   chatPerProject: { limit: 60, windowMs: MINUTE },
+  leadPerIp: { limit: 10, windowMs: HOUR },
+  leadPerVisitor: { limit: 5, windowMs: DAY },
+  leadPerProject: { limit: 30, windowMs: HOUR },
   signupPerIp: { limit: 10, windowMs: HOUR },
   signupTotal: { limit: 200, windowMs: HOUR },
   verifyPerIp: { limit: 30, windowMs: HOUR },

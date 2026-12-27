@@ -8,7 +8,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 /** What is counted per calendar month (UTC). */
-export type Metered = "questions" | "crawls" | "uploads";
+export type Metered = "questions" | "crawls" | "uploads" | "leads";
 
 /** null = unlimited. */
 interface Plan {
@@ -25,6 +25,8 @@ interface Plan {
   crawls: number;
   /** Per month. */
   uploads: number;
+  /** Per month: leads whose contact details are shown. */
+  leads: number | null;
   /** Questions a month after which we're warned. Never blocks anyone. */
   fairUseQuestions?: number;
 }
@@ -39,6 +41,7 @@ export const PLANS = {
     questions: 10,
     crawls: 5,
     uploads: 5,
+    leads: 3,
   },
   basic: {
     name: "Basic",
@@ -48,6 +51,7 @@ export const PLANS = {
     questions: 2_000,
     crawls: 30,
     uploads: 100,
+    leads: null,
   },
   enterprise: {
     name: "Enterprise",
@@ -57,6 +61,7 @@ export const PLANS = {
     questions: null,
     crawls: 300,
     uploads: 1_000,
+    leads: null,
     fairUseQuestions: 25_000,
   },
 } satisfies Record<string, Plan>;
@@ -76,6 +81,7 @@ const COLUMNS: Record<Metered, Prisma.Sql> = {
   questions: Prisma.raw('"questions"'),
   crawls: Prisma.raw('"crawls"'),
   uploads: Prisma.raw('"uploads"'),
+  leads: Prisma.raw('"leads"'),
 };
 
 /**
@@ -184,6 +190,7 @@ export async function getUsage(organizationId: string) {
     questions: { used: usage?.questions ?? 0, limit: plan.questions },
     crawls: { used: usage?.crawls ?? 0, limit: plan.crawls },
     uploads: { used: usage?.uploads ?? 0, limit: plan.uploads },
+    leads: { used: usage?.leads ?? 0, limit: plan.leads },
   };
 }
 

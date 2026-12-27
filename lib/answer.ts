@@ -10,10 +10,11 @@
 
 import { getLlmClientForProject } from "@/lib/llm";
 import {
-  SYSTEM_PROMPT,
   NO_ANSWER_MARK,
-  NO_CONTEXT_FALLBACK,
+  PERSON_MARK,
   buildAnswerUserMessage,
+  noContextFallback,
+  systemPrompt,
   type ContextChunk,
 } from "@/lib/prompts";
 import { searchChunks, type RetrievedChunk } from "@/lib/retrieval";
@@ -33,6 +34,8 @@ export interface AnswerResult {
   answer: string;
   sources: AnswerSource[];
   usedContext: boolean;
+  /** We couldn't answer, or they asked for a demo, a price or a person. */
+  needsPerson: boolean;
   /** True when the live-crawl fallback ran for this question. */
   liveCrawled?: boolean;
 }
@@ -40,6 +43,8 @@ export interface AnswerResult {
 export interface GenerateAnswerArgs {
   projectId: string;
   question: string;
+  /** Whether the widget can show a form to leave an email. */
+  offersForm: boolean;
   topK?: number;
 }
 
@@ -117,7 +122,7 @@ function canLiveCrawl(projectId: string): boolean {
 export async function generateAnswer(
   args: GenerateAnswerArgs
 ): Promise<AnswerResult> {
-  const { projectId, question, topK } = args;
+  const { projectId, question, offersForm, topK } = args;
 
   let chunks = await searchChunks({ projectId, query: question, topK });
   let liveCrawled = false;
@@ -138,9 +143,10 @@ export async function generateAnswer(
 
   if (chunks.length === 0) {
     return {
-      answer: NO_CONTEXT_FALLBACK,
+      answer: noContextFallback(offersForm),
       sources: [],
       usedContext: false,
+      needsPerson: true,
       liveCrawled,
     };
   }
@@ -154,7 +160,7 @@ export async function generateAnswer(
   const llm = await getLlmClientForProject(projectId);
   const reply = await llm.createChatCompletion({
     messages: [
-      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: systemPrompt(offersForm) },
       { role: "user", content: buildAnswerUserMessage(question, contextChunks) },
     ],
     temperature: 0.2,
@@ -163,10 +169,14 @@ export async function generateAnswer(
 
   const answered = !reply.includes(NO_ANSWER_MARK);
   return {
-    answer: toPlainText(reply.replace(NO_ANSWER_MARK, "")) || NO_CONTEXT_FALLBACK,
+    answer:
+      toPlainText(
+        reply.replaceAll(NO_ANSWER_MARK, "").replaceAll(PERSON_MARK, "")
+      ) || noContextFallback(offersForm),
     // Links under "I couldn't find that" would only mislead.
     sources: answered ? buildSources(chunks) : [],
     usedContext: true,
+    needsPerson: !answered || reply.includes(PERSON_MARK),
     liveCrawled,
   };
 }

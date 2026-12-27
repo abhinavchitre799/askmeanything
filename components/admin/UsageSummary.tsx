@@ -10,6 +10,7 @@ export function UsageSummary() {
 
   const rows = [
     { label: "Questions this month", ...account.questions },
+    { label: "Leads this month", ...account.leads },
     { label: "Pages", ...account.pages },
     { label: "Websites", ...account.websites },
   ];
@@ -19,7 +20,7 @@ export function UsageSummary() {
       <h2 className="text-lg font-semibold text-gray-900">
         {account.plan} plan
       </h2>
-      <dl className="mt-3 grid gap-4 sm:grid-cols-3">
+      <dl className="mt-3 grid gap-4 sm:grid-cols-4">
         {rows.map(({ label, used, limit }) => (
           <div key={label}>
             <dt className="text-sm text-gray-600">{label}</dt>

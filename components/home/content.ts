@@ -126,7 +126,7 @@ export const PERSONAS: Persona[] = [
       },
       {
         title: "Something useful to report",
-        text: "Read what visitors asked on each site. The questions show your client which pages to improve next.",
+        text: "Read what visitors asked on each site, and send each client’s leads straight to their own inbox.",
       },
     ],
     questionsTitle: "One account, very different questions",
@@ -180,7 +180,7 @@ export const PERSONAS: Persona[] = [
       },
       {
         title: "Clear about its limits",
-        text: "When your content doesn’t cover something, the chat says so and sends people to your team.",
+        text: "When your content doesn’t cover something, the chat says so and offers to pass the question to your team.",
       },
       {
         title: "No forms in the way",

@@ -268,6 +268,9 @@ export default function WebsitesPage() {
                   >
                     <Button variant="ghost">Conversations</Button>
                   </Link>
+                  <Link href="/admin/leads" onClick={() => setProjectId(p.id)}>
+                    <Button variant="ghost">Leads</Button>
+                  </Link>
 
                   <Button
                     variant="ghost"
@@ -310,7 +313,7 @@ export default function WebsitesPage() {
 
                 {confirmingId === p.id && (
                   <p className="mt-2 text-xs text-red-700">
-                    Deletes this website&apos;s content and conversations. The chat box will stop working on any site
+                    Deletes this website&apos;s content, conversations and leads. The chat box will stop working on any site
                     where it&apos;s already installed. This cannot be undone.
                   </p>
                 )}

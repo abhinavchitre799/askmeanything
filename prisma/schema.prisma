@@ -61,6 +61,11 @@ model Project {
   crawlJobs      CrawlJob[]
   widgetSettings WidgetSettings?
   llmConfig      ProjectLlmConfig?
+  leads          Lead[]
+  /// Whether the chat offers visitors a form to leave their email.
+  leadsEnabled   Boolean  @default(true)
+  /// Where leads are emailed; null = the account's own address.
+  leadEmail      String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -147,6 +152,7 @@ model Conversation {
   project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   visitorId String
   messages  Message[]
+  leads     Lead[]
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
@@ -163,6 +169,25 @@ model Message {
   sourcesJson    Json?
   createdAt      DateTime     @default(now())
 
+  @@index([conversationId])
+}
+
+/// A visitor who left their email in the chat (see lib/leads.ts).
+model Lead {
+  id             String       @id @default(cuid())
+  projectId      String
+  project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  email          String
+  name           String?
+  /// What they had just asked.
+  question       String
+  /// Came in after the plan's monthly allowance was used up.
+  overLimit      Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  @@index([projectId, createdAt])
   @@index([conversationId])
 }
 
@@ -204,6 +229,7 @@ model Usage {
   questions      Int          @default(0)
   crawls         Int          @default(0)
   uploads        Int          @default(0)
+  leads          Int          @default(0)
   fairUseWarned  Boolean      @default(false)
 
   @@id([organizationId, month])

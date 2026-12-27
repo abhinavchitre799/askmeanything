@@ -20,6 +20,7 @@ export type Account = {
   questions: Allowance;
   crawls: Allowance;
   uploads: Allowance;
+  leads: Allowance;
 };
 
 type AccountContextValue = {

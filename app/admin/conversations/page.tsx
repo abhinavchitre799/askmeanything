@@ -93,6 +93,12 @@ export default function ConversationsPage() {
     loadList();
   }, [loadList]);
 
+  // The Leads page links straight to a conversation.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("open");
+    if (id) openConversation(id);
+  }, []);
+
   async function openConversation(id: string) {
     setSelectedId(id);
     setDetail(null);

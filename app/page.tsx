@@ -36,6 +36,10 @@ const EXTRAS = [
     text: "Add PDFs, photos, Excel sheets and Word files for the things that aren’t on your website. It can read scans and pictures of a price list too.",
   },
   {
+    title: "Turn questions into leads",
+    text: "When the chat can’t answer, or someone asks for a demo, a price or a person, they can leave their email. You get it with the whole conversation.",
+  },
+  {
     title: "Read what people ask",
     text: "Every conversation is in your dashboard. The questions show you what your website isn’t explaining.",
   },
@@ -50,6 +54,10 @@ const FAQS = [
   {
     q: "What happens when I run out of questions?",
     a: "The chat stays on your site and tells visitors it isn’t available right now. It starts answering again at the beginning of the next month.",
+  },
+  {
+    q: "What counts as a lead?",
+    a: "A visitor who leaves their email in your chat. On Free, you see the contact details of three a month. Any after that are saved, and shown when you upgrade.",
   },
   {
     q: "What if I change my website?",
@@ -100,7 +108,8 @@ export default function HomePage() {
             <p className="mt-6 max-w-prose text-lg leading-relaxed">
               Answers come from your pages and documents, with a link to the
               source. When your website doesn&rsquo;t cover something, the chat
-              is told not to guess. It says so and points people to you.
+              is told not to guess. It says so, and offers to take their email so
+              you can reply.
             </p>
             {getHomepageProjectId() && (
               <p className="mt-4 max-w-prose text-lg leading-relaxed">
@@ -117,7 +126,7 @@ export default function HomePage() {
             />
             <Exchange
               question="Do you deliver?"
-              answer="I couldn’t find that on this website. Please contact the bakery directly."
+              answer="I couldn’t find that on this website. Leave your email and we’ll get back to you."
             />
           </div>
         </div>
@@ -147,7 +156,7 @@ export default function HomePage() {
             </Link>
           ))}
         </div>
-        <dl className="mt-20 grid gap-10 md:grid-cols-3">
+        <dl className="mt-20 grid gap-10 md:grid-cols-2 lg:grid-cols-4">
           {EXTRAS.map((extra) => (
             <div key={extra.title}>
               <dt className="text-lg font-semibold text-moon">{extra.title}</dt>

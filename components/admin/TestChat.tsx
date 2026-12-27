@@ -21,8 +21,8 @@ export function TestChat({ projectId }: { projectId: string }) {
     <Card>
       <h2 className="text-lg font-semibold text-gray-900">Try it</h2>
       <p className="mt-1 text-sm text-gray-600">
-        Ask what a visitor might ask. Your questions here count towards your
-        monthly total.
+        Ask what a visitor might ask. Questions and leads from here count
+        towards your monthly totals.
       </p>
       {page && (
         <iframe

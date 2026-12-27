@@ -19,9 +19,20 @@ export const addWebsiteSchema = z.object({
     .refine((v) => domainToHost(v) !== null, "enter a website like example.com"),
 });
 
-/** Only the domain is editable; null clears it (widget allowed on any site). */
+const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254)
+  .email("enter an email like name@example.com");
+
+/** Only what's sent is changed. */
 export const updateProjectSchema = z.object({
-  domain: domainSchema.nullable(),
+  /** null clears it (widget allowed on any site). */
+  domain: domainSchema.nullable().optional(),
+  leadsEnabled: z.boolean().optional(),
+  /** null = the account's own address. */
+  leadEmail: emailSchema.nullable().optional(),
 });
 
 export const signupSchema = z.object({
@@ -70,6 +81,19 @@ export const chatRequestSchema = z.object({
     )
     .min(1, "at least one message is required")
     .max(50),
+});
+
+export const leadSchema = z.object({
+  projectId: z.string().min(1).max(100),
+  conversationId: z.string().min(1).max(100),
+  visitorId: z.string().min(1).max(100),
+  email: emailSchema,
+  // One line, so it can't pose as another part of the email we send.
+  name: z
+    .string()
+    .max(100)
+    .transform((v) => v.replace(/\s+/g, " ").trim())
+    .optional(),
 });
 
 export type SignupInput = z.infer<typeof signupSchema>;

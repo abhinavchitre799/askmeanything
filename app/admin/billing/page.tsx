@@ -23,20 +23,20 @@ const PLANS: { key: PlanKey; name: string; price: number; includes: string }[] =
     key: "free",
     name: "Free",
     price: 0,
-    includes: "10 questions a month, 1 website, 50 pages",
+    includes: "10 questions and 3 leads a month, 1 website, 50 pages",
   },
   {
     key: "basic",
     name: "Basic",
     price: 20,
-    includes: "2,000 questions a month, 3 websites, 1,000 pages",
+    includes: "2,000 questions a month, unlimited leads, 3 websites, 1,000 pages",
   },
   {
     key: "enterprise",
     name: "Enterprise",
     price: 100,
     includes:
-      "Unlimited questions (fair use 25,000 a month), unlimited websites, 10,000 pages",
+      "Unlimited questions (fair use 25,000 a month), leads and websites, 10,000 pages",
   },
 ];
 

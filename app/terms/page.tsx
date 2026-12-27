@@ -59,6 +59,11 @@ export default function TermsPage() {
           </Link>{" "}
           describes.
         </p>
+        <p>
+          The chat can offer visitors a form to leave their email, which you can
+          turn off. Use what they leave to reply to them, and follow the law on
+          marketing emails before using it for anything else.
+        </p>
       </Section>
 
       <Section title="What you can’t do">
