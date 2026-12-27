@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card } from "@/components/admin/ui";
+import { body, display } from "@/components/home/fonts";
 
 export default function AuthLayout({
   children,
@@ -7,14 +7,18 @@ export default function AuthLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 text-center">
-          <Link href="/" className="text-lg font-bold text-gray-900">
-            AskMeAnything <span className="text-indigo-600">Admin</span>
+    <div
+      className={`${display.variable} ${body.className} flex min-h-screen items-center justify-center bg-night px-4 py-10`}
+    >
+      <div className="w-full max-w-md">
+        <div className="mb-8 text-center">
+          <Link href="/" className="font-display text-3xl text-moon">
+            AskMeAnything
           </Link>
         </div>
-        <Card>{children}</Card>
+        <div className="rounded-xl bg-[#fffaf0] p-6 shadow-[0_0_120px_#ffc46b59] sm:p-8">
+          {children}
+        </div>
       </div>
     </div>
   );

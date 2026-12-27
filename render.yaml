@@ -30,10 +30,21 @@ services:
         value: gemini-embedding-001
       - key: GOOGLE_GEMINI_API_KEY
         sync: false
-      # New customers can't confirm their email without these two.
+      # Set to "true" once email sending below works.
+      - key: REQUIRE_EMAIL_CONFIRMATION
+        value: "false"
+      # New customers can't confirm their email without EMAIL_FROM and one
+      # of the keys. Leave the other key blank.
       - key: RESEND_API_KEY
         sync: false
+      - key: BREVO_API_KEY
+        sync: false
       - key: EMAIL_FROM
+        sync: false
+      # Payments: see "Taking payments" in the README. Blank = free plan only.
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
         sync: false
       - key: AUTH_SECRET
         generateValue: true

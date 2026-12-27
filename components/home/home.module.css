@@ -1,0 +1,416 @@
+/* Night colours. Lamplight marks what the chat has learned: pages it has read
+   and the sentence an answer came from. */
+.site,
+.film,
+.building,
+.shopTop,
+.street,
+.tower,
+.preview {
+  --ink: #08151b;
+  --wall: #10232b;
+  --line: #29424b;
+  --lamp: #ffc46b;
+  --paper: #fbf3e4;
+  --paper-ink: #2b2620;
+}
+
+/* ---------- Building ---------- */
+.building {
+  position: relative;
+  max-width: 60rem;
+  margin-inline: auto;
+}
+.awning {
+  height: 3.25rem;
+  background: repeating-linear-gradient(90deg, #b5473a 0 2rem, #ead9bd 2rem 4rem);
+  -webkit-mask: radial-gradient(circle at 1rem calc(100% - 1rem), #000 1rem, transparent 1.03rem) 0 0 / 2rem 100%,
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 1rem) no-repeat;
+  mask: radial-gradient(circle at 1rem calc(100% - 1rem), #000 1rem, transparent 1.03rem) 0 0 / 2rem 100%,
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 1rem) no-repeat;
+  filter: brightness(0.72);
+}
+.shopTop {
+  position: relative;
+  z-index: 2;
+  margin: 0 -1rem -1.25rem;
+}
+.closed {
+  position: absolute;
+  right: 2.25rem;
+  top: 3.9rem;
+  padding: 0.3rem 0.8rem;
+  border-radius: 0.25rem;
+  background: #b5473a;
+  color: #fff7ea;
+  font-size: 0.8rem;
+  font-weight: 600;
+  transform: rotate(-3deg);
+  box-shadow: 0 6px 14px rgb(0 0 0 / 0.35);
+}
+.closed::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  height: 1rem;
+  border-left: 1px solid #b8a68a;
+}
+.street {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.shopfront {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  background: linear-gradient(#ffc46b2e, #ffc46b0a);
+  text-align: center;
+  color: #e9dcc4;
+  font-size: 0.875rem;
+  padding-bottom: 1.1rem;
+}
+.shopfront .awning {
+  height: 2.25rem;
+  margin-bottom: 0.9rem;
+}
+.shopfront[data-tone="1"] .awning {
+  background-image: repeating-linear-gradient(90deg, #2f7c80 0 2rem, #ead9bd 2rem 4rem);
+}
+.shopfront[data-tone="2"] .awning {
+  background-image: repeating-linear-gradient(90deg, #566a9c 0 2rem, #ead9bd 2rem 4rem);
+}
+.tower {
+  display: grid;
+  grid-template-columns: repeat(20, 1fr);
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  background: var(--wall);
+}
+.tower i {
+  height: 1.5rem;
+  background: #1b343e;
+}
+.tower i[data-lit="true"] {
+  background: #e9b265;
+}
+.spill {
+  height: 7rem;
+  margin: 0 -4%;
+  background: linear-gradient(#ffc46b55, transparent);
+  clip-path: polygon(5% 0, 95% 0, 100% 100%, 0 100%);
+  filter: blur(14px);
+}
+
+/* ---------- Film ---------- */
+.film {
+  position: relative;
+}
+.stage {
+  position: relative;
+  height: 26rem;
+  overflow: hidden;
+  border: 0.6rem solid #1c333c;
+  background: radial-gradient(120% 100% at 50% 0, #fff3d9, #f3d8a5);
+  color: var(--paper-ink);
+  box-shadow: 0 0 90px #ffc46b40;
+  text-align: left;
+}
+.scene {
+  position: absolute;
+  inset: 0;
+  padding: 3.25rem 1.5rem 1.5rem;
+  opacity: 0;
+  transform: scale(0.97);
+  transition: opacity 0.6s, transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.scene[data-on="true"] {
+  opacity: 1;
+  transform: none;
+}
+.sceneTitle {
+  text-align: center;
+  font-weight: 600;
+}
+.address {
+  display: flex;
+  align-items: center;
+  height: 3rem;
+  max-width: 24rem;
+  margin: 0.75rem auto 0;
+  padding: 0 1rem;
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: 0 8px 24px #7a5a1f33;
+}
+.caret {
+  width: 2px;
+  height: 1.25rem;
+  margin-left: 2px;
+  background: var(--paper-ink);
+}
+.pages {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.75rem;
+  max-width: 48rem;
+  margin: 2.25rem auto 0;
+}
+.page {
+  height: 8.5rem;
+  padding: 0.75rem;
+  background: #cdb58a;
+  opacity: 0.55;
+  font-size: 0.75rem;
+  transition: background 0.4s, opacity 0.4s, transform 0.5s, box-shadow 0.5s;
+}
+.page[data-lit="true"] {
+  background: #fff;
+  opacity: 1;
+  transform: translateY(-0.5rem);
+  box-shadow: 0 14px 28px #7a5a1f40;
+}
+.page b {
+  display: block;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.page i {
+  display: block;
+  height: 4px;
+  margin-top: 0.6rem;
+  background: #0000001f;
+}
+.page i:last-child {
+  width: 60%;
+}
+.site {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 1.5rem;
+  padding: 2.75rem 2rem 0;
+}
+.paper {
+  padding: 2rem;
+  background: #fff;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  box-shadow: 0 14px 40px #7a5a1f33;
+}
+.business {
+  margin-bottom: 0.25rem;
+  font-family: var(--font-display), serif;
+  font-size: 2.25rem;
+  line-height: 1.15;
+}
+.section {
+  margin-top: 2rem;
+  font-weight: 600;
+}
+.paper mark {
+  margin-left: -0.25rem;
+  padding: 0.1rem 0.25rem;
+  background: linear-gradient(var(--lamp), var(--lamp)) 0 0 / 0 100% no-repeat;
+  color: inherit;
+  transition: background-size 0.7s;
+}
+.paper mark[data-lit="true"] {
+  background-size: 100% 100%;
+}
+.chat {
+  align-self: end;
+  min-height: 17rem;
+  padding: 1rem;
+  border-radius: 0.9rem 0.9rem 0 0;
+  background: #10232b;
+  color: #eef3f2;
+  font-size: 0.9375rem;
+  box-shadow: 0 14px 40px #0006;
+}
+.time {
+  margin-bottom: 1rem;
+  text-align: center;
+  color: #a9bbbd;
+  font-size: 0.8rem;
+}
+.asked {
+  width: fit-content;
+  max-width: 90%;
+  min-height: 2.5rem;
+  margin-left: auto;
+  padding: 0.55rem 0.85rem;
+  border-radius: 1rem 1rem 0.2rem 1rem;
+  background: var(--lamp);
+  color: #2b1d05;
+}
+.answered,
+.dots {
+  width: fit-content;
+  max-width: 95%;
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 1rem 1rem 1rem 0.2rem;
+  background: #213b45;
+}
+.answered {
+  animation: rise 0.45s both;
+}
+.dots {
+  display: flex;
+  gap: 0.3rem;
+}
+.dots i {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: #c4d3d4;
+  animation: blink 0.9s infinite alternate;
+}
+.dots i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.dots i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+.from {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+.from[data-on="true"] {
+  opacity: 1;
+}
+.from span {
+  padding: 0.05rem 0.3rem;
+  background: var(--lamp);
+  color: #2b1d05;
+}
+.control {
+  position: absolute;
+  z-index: 3;
+  right: 0.5rem;
+  bottom: -3rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  color: #e7eeee;
+  font-size: 0.875rem;
+}
+.control:hover {
+  background: #ffffff14;
+}
+.control:focus-visible {
+  outline: 2px solid var(--lamp);
+}
+
+/* ---------- Small scenes on the homepage ---------- */
+.preview {
+  height: 9rem;
+  overflow: hidden;
+  background: linear-gradient(#0b1c23, #14303a);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.preview .shopTop {
+  margin: 0 15%;
+  height: 6.5rem;
+  background: linear-gradient(transparent 2.2rem, #ffd48f 2.2rem);
+}
+.preview .closed {
+  right: 1rem;
+}
+.preview .street {
+  margin: 0 1rem;
+}
+.preview .shopfront {
+  padding-bottom: 1.75rem;
+  background: linear-gradient(#ffd48f, #f0b65c);
+  color: #2b2620;
+}
+.preview .tower {
+  margin: 0 22%;
+  grid-template-columns: repeat(10, 1fr);
+}
+.preview .tower i {
+  height: 0.65rem;
+}
+
+/* ---------- Closing: the sky just before morning ---------- */
+.dawn {
+  background: linear-gradient(#08151b, #17323d 45%, #6d5a63 78%, #d98f5f);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+@keyframes blink {
+  to {
+    opacity: 0.3;
+  }
+}
+
+@media (max-width: 640px) {
+  .shopTop {
+    margin-inline: 0;
+  }
+  .closed {
+    right: 1rem;
+  }
+  .stage {
+    height: 34rem;
+    border-width: 0.4rem;
+  }
+  .scene {
+    padding: 3.5rem 1rem 1rem;
+  }
+  .pages {
+    grid-template-columns: repeat(3, 1fr);
+    margin-top: 1.75rem;
+  }
+  .site {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 1rem;
+    padding: 3.25rem 1rem 0;
+  }
+  .paper {
+    padding: 1rem;
+    font-size: 0.875rem;
+  }
+  .business {
+    font-size: 1.35rem;
+  }
+  .section {
+    margin-top: 0.75rem;
+  }
+  .chat {
+    min-height: 15.5rem;
+  }
+  .building .tower {
+    grid-template-columns: repeat(10, 1fr);
+  }
+  .tower i {
+    height: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene,
+  .page,
+  .paper mark,
+  .from {
+    transition: none;
+  }
+  .answered,
+  .dots i {
+    animation: none;
+  }
+}

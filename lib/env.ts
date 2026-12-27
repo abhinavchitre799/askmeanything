@@ -126,3 +126,11 @@ export function getRetrievalMinSimilarity(): number {
 export function isJavaScriptRenderingEnabled(): boolean {
   return optionalString("RENDER_JAVASCRIPT") === "true";
 }
+
+/**
+ * Whether new customers must confirm their email address before using anything
+ * that costs us money. Needs email sending to be set up.
+ */
+export function isEmailConfirmationRequired(): boolean {
+  return optionalString("REQUIRE_EMAIL_CONFIRMATION") === "true";
+}

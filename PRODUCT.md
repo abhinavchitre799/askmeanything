@@ -93,7 +93,8 @@ next person gets an instant answer. The knowledge base improves itself over time
 - A place to host a web app (it's built with Next.js).
 - A PostgreSQL database (with the free `pgvector` add-on for the "memory").
 - One AI API key, used for all customers.
-- An email service (Resend) to confirm new customers' addresses.
+- Optionally, an email service (Resend or Brevo) to confirm new customers'
+  addresses, and Stripe to take payments.
 
 Full setup steps are in the [README](README.md).
 
@@ -101,7 +102,6 @@ Full setup steps are in the [README](README.md).
 
 ## The honest limitations (today)
 
-- Paid plans can't be bought online yet.
 - There's no password reset yet.
 - Very large websites take a long time to read.
 

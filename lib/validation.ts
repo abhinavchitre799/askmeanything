@@ -39,6 +39,14 @@ export const verifyEmailSchema = z.object({
   token: z.string().min(1).max(2000),
 });
 
+export const billingActionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("choose"),
+    plan: z.enum(["basic", "enterprise"]),
+  }),
+  z.object({ action: z.literal("manage") }),
+]);
+
 export const createCrawlSchema = z.object({
   projectId: z.string().min(1, "projectId is required"),
   sourceId: z.string().min(1, "sourceId is required"),

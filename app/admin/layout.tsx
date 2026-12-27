@@ -42,6 +42,12 @@ export default async function AdminLayout({
                 >
                   Conversations
                 </Link>
+                <Link
+                  href="/admin/billing"
+                  className="text-gray-600 hover:text-indigo-600"
+                >
+                  Billing
+                </Link>
                 <span className="text-gray-400">{session.user.email}</span>
                 <SignOutButton />
               </nav>

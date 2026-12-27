@@ -13,6 +13,8 @@ export type Metered = "questions" | "crawls" | "uploads";
 /** null = unlimited. */
 interface Plan {
   name: string;
+  /** US dollars a month. After a change, run `npm run stripe:setup`. */
+  price: number;
   /** Websites at once. */
   websites: number | null;
   /** Web pages in the knowledge base at once, across all websites. */
@@ -31,6 +33,7 @@ interface Plan {
 export const PLANS = {
   free: {
     name: "Free",
+    price: 0,
     websites: 1,
     pages: 50,
     questions: 10,
@@ -39,6 +42,7 @@ export const PLANS = {
   },
   basic: {
     name: "Basic",
+    price: 20,
     websites: 3,
     pages: 1_000,
     questions: 2_000,
@@ -47,6 +51,7 @@ export const PLANS = {
   },
   enterprise: {
     name: "Enterprise",
+    price: 100,
     websites: null,
     pages: 10_000,
     questions: null,

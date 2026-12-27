@@ -24,6 +24,8 @@ model Organization {
   users     User[]
   /// Key into PLANS in lib/usage.ts.
   plan      String    @default("free")
+  /// Set once they first go to pay.
+  stripeCustomerId String? @unique
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   usage Usage[]

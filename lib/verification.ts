@@ -4,6 +4,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { isEmailConfirmationRequired } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 
 const VALID_MS = 24 * 60 * 60_000;
@@ -70,8 +71,12 @@ export async function verifyEmail(token: string): Promise<boolean> {
 export const UNVERIFIED_MESSAGE =
   "Confirm your email address first, using the link we emailed you.";
 
-/** Actions that cost us money need a confirmed email address. */
+/**
+ * Whether the organization may use what costs us money: it has a confirmed
+ * email address, or we don't ask for one.
+ */
 export async function isOrgVerified(organizationId: string): Promise<boolean> {
+  if (!isEmailConfirmationRequired()) return true;
   const count = await prisma.user.count({
     where: { organizationId, emailVerifiedAt: { not: null } },
   });

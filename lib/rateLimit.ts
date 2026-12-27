@@ -127,6 +127,7 @@ export const LIMITS = {
   loginPerIpAndEmail: { limit: 10, windowMs: 15 * MINUTE },
   loginPerIp: { limit: 50, windowMs: 15 * MINUTE },
   loginPerEmail: { limit: 50, windowMs: 15 * MINUTE },
+  billingPerOrg: { limit: 20, windowMs: 10 * MINUTE },
   crawlPerOrg: { limit: 30, windowMs: HOUR },
   uploadPerOrg: { limit: 60, windowMs: HOUR },
 } satisfies Record<string, RateRule>;

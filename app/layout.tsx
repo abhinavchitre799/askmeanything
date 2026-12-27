@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AskMeAnything — Admin",
-  description: "Embeddable AI website Q&A widget admin",
+  title: "AskMeAnything",
+  description: "A chat that answers visitors' questions from your website",
 };
 
 export default function RootLayout({

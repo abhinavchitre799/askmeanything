@@ -41,6 +41,7 @@ export const config = {
   matcher: [
     "/admin/:path*",
     "/api/account/:path*",
+    "/api/billing", // not /webhook, which Stripe calls
     "/api/websites/:path*",
     "/api/projects/:path*",
     "/api/sources/:path*",

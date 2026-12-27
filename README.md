@@ -123,9 +123,12 @@ LLM_API_KEY=
 LLM_CHAT_MODEL=
 LLM_EMBEDDING_MODEL=
 
-# Sends confirmation emails (https://resend.com). REQUIRED in production.
-RESEND_API_KEY=
-EMAIL_FROM=                   # on a domain verified with Resend
+# "true" makes new customers confirm their email first. EMAIL_FROM and one key
+# are then REQUIRED in production.
+REQUIRE_EMAIL_CONFIRMATION=false
+RESEND_API_KEY=               # https://resend.com, needs a domain you own
+BREVO_API_KEY=                # or https://www.brevo.com, works without one
+EMAIL_FROM=                   # on your Resend domain, or a confirmed Brevo sender
 
 # Optional tuning
 EMBEDDING_DIMENSION=768       # must match your embedding model + the migration
@@ -186,8 +189,7 @@ There is no billing yet. To change a customer's plan, set `Organization.plan` to
 
 ### Add a website
 
-1. Sign up at <http://localhost:3000/signup> and confirm your email. Without
-   Resend configured, `npm run dev` prints the link in the terminal.
+1. Sign up at <http://localhost:3000/signup>.
 2. Under **Websites**, type your address and choose **Add website**. Its name and
    the domain the chat is allowed on come from the address, and reading starts
    straight away.
@@ -350,7 +352,8 @@ How it works:
 - **Sign in** at `/login` — [Auth.js/NextAuth](https://authjs.dev) v5 with the
   Credentials provider: email + password, bcrypt-hashed (`bcryptjs`), JWT
   sessions (no session table). No OAuth app required.
-- **Email confirmation** — signup emails a signed link valid for 24 hours. Until
+- **Email confirmation** (off unless `REQUIRE_EMAIL_CONFIRMATION=true`) — signup
+  emails a signed link valid for 24 hours. Until
   it's confirmed, adding websites, uploads and chat are refused
   (`lib/verification.ts`).
 - **Route protection** — `middleware.ts` gates `/admin/*` and every management
@@ -369,6 +372,23 @@ The public surface
 secrets — so the embeddable widget is safe to ship cross-domain.
 
 **Not included yet**: password reset.
+
+## Taking payments
+
+Basic and Enterprise are monthly Stripe subscriptions. Stripe hosts the payment,
+card and cancellation pages; `lib/billing.ts` sets each organization's plan from
+its subscription.
+
+1. Set `STRIPE_SECRET_KEY`. A test key (`sk_test_…`) takes test cards only.
+2. Run `npm run stripe:setup -- https://your-app.example`. It creates the
+   prices, the customer portal settings and the webhook.
+3. Set `STRIPE_WEBHOOK_SECRET` to the value it prints, and restart the app.
+
+Repeat all three with the live key to take real payments. Plans bought in test
+mode stay on their organizations, so set those back to `free` in the database
+before going live. If a payment fails the plan stays
+while Stripe retries, so in Stripe's billing settings choose to cancel the
+subscription when every retry fails.
 
 ## Deploying publicly
 
