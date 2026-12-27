@@ -260,7 +260,7 @@ export default function WebsitesPage() {
                     href="/admin/sources"
                     onClick={() => setProjectId(p.id)}
                   >
-                    <Button variant="ghost">Content</Button>
+                    <Button variant="ghost">Knowledge base</Button>
                   </Link>
                   <Link
                     href="/admin/conversations"

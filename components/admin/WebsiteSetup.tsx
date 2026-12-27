@@ -113,7 +113,7 @@ export function WebsiteSetup({
               <p>
                 You can also{" "}
                 <Link href="/admin/sources" className="text-indigo-600 underline">
-                  upload documents
+                  add files
                 </Link>{" "}
                 for the chat to answer from.
               </p>
@@ -150,7 +150,7 @@ export function WebsiteSetup({
                     won&apos;t be able to answer much. This can happen when a
                     site is built with JavaScript.{" "}
                     <Link href="/admin/sources" className="underline">
-                      Upload documents
+                      Add files
                     </Link>{" "}
                     to teach it more, or add text to your site and try again.
                   </StatusMessage>

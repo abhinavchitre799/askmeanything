@@ -9,6 +9,7 @@ import {
   LlmClient,
   LlmConfig,
   LlmError,
+  ReadFileArgs,
 } from "./types";
 import { safeFetch } from "@/lib/safeFetch";
 
@@ -91,16 +92,33 @@ export class OpenAiCompatibleClient implements LlmClient {
   constructor(private readonly config: OpenAiConfig) {}
 
   async createChatCompletion(args: ChatCompletionArgs): Promise<string> {
-    const { baseUrl, apiKey, chatModel } = this.config;
-
     const body: Record<string, unknown> = {
-      model: chatModel,
       messages: args.messages,
       temperature: args.temperature ?? 0.2,
     };
     if (args.maxTokens !== undefined) {
       body.max_tokens = args.maxTokens;
     }
+    return this.complete(body);
+  }
+
+  async readFile({ prompt, mimeType, data }: ReadFileArgs): Promise<string> {
+    const url = `data:${mimeType};base64,${data.toString("base64")}`;
+    // Pictures are widely supported; PDFs only by some providers.
+    const file = mimeType.startsWith("image/")
+      ? { type: "image_url", image_url: { url } }
+      : { type: "file", file: { filename: "file.pdf", file_data: url } };
+    return this.complete({
+      messages: [
+        { role: "user", content: [file, { type: "text", text: prompt }] },
+      ],
+      temperature: 0,
+    });
+  }
+
+  private async complete(request: Record<string, unknown>): Promise<string> {
+    const { baseUrl, apiKey, chatModel } = this.config;
+    const body = { model: chatModel, ...request };
 
     const res = await fetchWithTimeout(
       `${baseUrl}/chat/completions`,
@@ -118,7 +136,10 @@ export class OpenAiCompatibleClient implements LlmClient {
     if (!res.ok) throw await errorFromResponse(res);
 
     const data = (await parseJson(res)) as {
-      choices?: Array<{ message?: { content?: unknown } }>;
+      choices?: Array<{
+        message?: { content?: unknown };
+        finish_reason?: string;
+      }>;
     };
     const content = data?.choices?.[0]?.message?.content;
     if (typeof content !== "string") {
@@ -126,6 +147,9 @@ export class OpenAiCompatibleClient implements LlmClient {
         "malformed_response",
         "Chat completion response missing choices[0].message.content."
       );
+    }
+    if (data.choices?.[0]?.finish_reason === "length") {
+      throw new LlmError("malformed_response", "The reply was cut off.");
     }
     return content.trim();
   }

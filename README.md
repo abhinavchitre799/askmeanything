@@ -203,8 +203,10 @@ text are opened in a headless browser in case they're built with JavaScript.
 
 ### Upload knowledge base files
 
-On **Content → Upload document**, pick a `.txt`, `.md`, `.pdf`, or `.docx` file
-and submit. The text is extracted, chunked, embedded, and stored in the same
+On **Knowledge base → Add files**, pick PDF, JPG, PNG, WebP, Excel (`.xlsx`), Word
+(`.docx`), `.txt` or `.md` files. Photos and scanned PDFs (up to 30 pages) are read
+by the AI. Hidden sheets, rows and columns in Excel files are skipped. The text is
+extracted, chunked, embedded, and stored in the same
 vector index as website content. Answers cite the file name.
 
 ### Test chat

@@ -34,7 +34,7 @@ export default async function AdminLayout({
                   href="/admin/sources"
                   className="text-gray-600 hover:text-indigo-600"
                 >
-                  Content
+                  Knowledge base
                 </Link>
                 <Link
                   href="/admin/conversations"

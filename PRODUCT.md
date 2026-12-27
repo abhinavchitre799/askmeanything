@@ -37,7 +37,7 @@ Type your website's address. That's the whole form.
 ### 2. Let it read
 It reads your pages, throws away the clutter (menus, footers, popups), and
 remembers the real content by **meaning** — not just keywords. You can watch it
-work, and add **documents** (PDF, Word, text, Markdown) if you like.
+work, and add **files** (PDF, JPG or PNG, Excel, Word, text) if you like.
 
 ### 3. Copy the code
 Try the chat right there, then paste one line into your site:

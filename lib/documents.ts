@@ -1,6 +1,6 @@
 /**
  * Document ingestion: turn extracted text into a Document plus embedded
- * DocumentChunks, and extract text from uploaded files.
+ * DocumentChunks.
  *
  * pgvector note: the `embedding` column is not in the Prisma Client, so chunks
  * are inserted via raw SQL with the vector cast to `::vector`.
@@ -26,6 +26,9 @@ export interface IngestTextResult {
   /** True when identical content was already indexed for this project. */
   duplicate?: boolean;
 }
+
+export const AI_BUSY =
+  "Our AI service is busy right now. Please try again in a few minutes.";
 
 /** Roughly 300 printed pages. Every character costs us an embedding. */
 const MAX_TEXT_CHARS = 500_000;
@@ -134,74 +137,9 @@ export async function ingestText(
     if (err instanceof LlmError) {
       // The AI account is ours, so its errors are for our logs, not customers.
       console.error("[ingest] AI provider error", err);
-      throw new Error(
-        "Our AI service is busy right now. Please try again in a few minutes."
-      );
+      throw new Error(AI_BUSY);
     }
     const reason = err instanceof Error ? err.message : "unknown error";
     throw new Error(`Failed to index document ${documentId}: ${reason}`);
   }
-}
-
-export interface ExtractTextArgs {
-  fileName: string;
-  mimeType: string;
-  buffer: Buffer;
-}
-
-/** Lowercased file extension without the dot, or "" if none. */
-function extensionOf(fileName: string): string {
-  const idx = fileName.lastIndexOf(".");
-  return idx >= 0 ? fileName.slice(idx + 1).toLowerCase() : "";
-}
-
-/**
- * Extract plain text from an uploaded file. Type is determined by extension
- * first, then by mimeType. Supports txt, md, pdf, and docx.
- */
-export async function extractTextFromUpload(
-  args: ExtractTextArgs
-): Promise<string> {
-  const { fileName, mimeType, buffer } = args;
-  const ext = extensionOf(fileName);
-  const mime = mimeType.toLowerCase();
-
-  const isText =
-    ext === "txt" || ext === "md" || ext === "markdown" || mime === "text/plain";
-  const isMarkdown =
-    ext === "md" || ext === "markdown" || mime.includes("markdown");
-  const isPdf = ext === "pdf" || mime === "application/pdf";
-  const isDocx =
-    ext === "docx" ||
-    mime ===
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
-  if (isText || isMarkdown) {
-    // Keeping raw markdown text is acceptable for retrieval.
-    return buffer.toString("utf8");
-  }
-
-  if (isPdf) {
-    try {
-      const pdf = (await import("pdf-parse")).default;
-      const data = await pdf(buffer);
-      return data.text;
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : "unknown error";
-      throw new Error(`Failed to parse PDF "${fileName}": ${reason}`);
-    }
-  }
-
-  if (isDocx) {
-    try {
-      const mammoth = await import("mammoth");
-      const result = await mammoth.extractRawText({ buffer });
-      return result.value;
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : "unknown error";
-      throw new Error(`Failed to parse DOCX "${fileName}": ${reason}`);
-    }
-  }
-
-  throw new Error(`Unsupported file type: ${fileName}`);
 }

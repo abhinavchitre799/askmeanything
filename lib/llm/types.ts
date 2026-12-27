@@ -38,12 +38,21 @@ export type LlmConfig =
       embeddingModel: string;
     };
 
+export interface ReadFileArgs {
+  prompt: string;
+  mimeType: string;
+  data: Buffer;
+}
+
 export interface LlmClient {
   /** Embed a single piece of text into a numeric vector. */
   createEmbedding(text: string): Promise<number[]>;
 
   /** Generate a chat completion and return the plain-text answer. */
   createChatCompletion(args: ChatCompletionArgs): Promise<string>;
+
+  /** Look at a picture or PDF and answer the prompt about it. */
+  readFile(args: ReadFileArgs): Promise<string>;
 }
 
 /**

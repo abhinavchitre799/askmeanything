@@ -6,6 +6,7 @@ const nextConfig = {
   serverExternalPackages: [
     "pdf-parse",
     "mammoth",
+    "read-excel-file",
     "playwright-core",
     "@sparticuz/chromium",
   ],

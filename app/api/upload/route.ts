@@ -2,7 +2,9 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ok, fail, safeMessage, tooManyRequests } from "@/lib/http";
 import { LIMITS, hitAll } from "@/lib/rateLimit";
-import { extractTextFromUpload, ingestText } from "@/lib/documents";
+import { AI_BUSY, ingestText } from "@/lib/documents";
+import { extractTextFromUpload } from "@/lib/extractText";
+import { LlmError, getLlmClientForProject } from "@/lib/llm";
 import { assertProjectInOrg, withOrgAuth } from "@/lib/orgScope";
 import { UPLOADS_USED_UP, consume, refund } from "@/lib/usage";
 import { UNVERIFIED_MESSAGE, isOrgVerified } from "@/lib/verification";
@@ -82,14 +84,19 @@ async function addFile(projectId: string, file: File) {
   try {
     text = await extractTextFromUpload({
       fileName: file.name,
-      mimeType: file.type,
       buffer,
+      getLlm: () => getLlmClientForProject(projectId),
     });
   } catch (err) {
-    // Extraction failures are client-fixable (bad/unsupported file) -> 400.
     await prisma.source
       .update({ where: { id: source.id }, data: { status: "error" } })
       .catch(() => {});
+    if (err instanceof LlmError) {
+      console.error("[upload] AI provider error", err);
+      return err.code === "malformed_response"
+        ? fail("We couldn't read all of this file. Try a clearer or shorter one.", 400)
+        : fail(AI_BUSY, 503);
+    }
     return fail(safeMessage(err), 400);
   }
 
@@ -97,7 +104,7 @@ async function addFile(projectId: string, file: File) {
     await prisma.source
       .update({ where: { id: source.id }, data: { status: "error" } })
       .catch(() => {});
-    return fail("No text could be extracted", 400);
+    return fail("We couldn't find any text in this file.", 400);
   }
 
   let ingested: Awaited<ReturnType<typeof ingestText>>;

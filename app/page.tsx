@@ -32,8 +32,8 @@ const STEPS = [
 
 const EXTRAS = [
   {
-    title: "Teach it from documents",
-    text: "Upload PDF, Word, text or Markdown files for the things that aren’t on your website.",
+    title: "Give it a knowledge base",
+    text: "Add PDFs, photos, Excel sheets and Word files for the things that aren’t on your website. It can read scans and pictures of a price list too.",
   },
   {
     title: "Read what people ask",

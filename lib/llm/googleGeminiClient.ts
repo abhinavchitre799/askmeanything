@@ -9,12 +9,16 @@ import {
   LlmClient,
   LlmConfig,
   LlmError,
+  ReadFileArgs,
 } from "./types";
 
 type GeminiConfig = Extract<LlmConfig, { provider: "google-gemini" }>;
 
 const BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 const CHAT_TIMEOUT_MS = 60_000;
+/** Copying out a 30-page scan takes much longer than answering a question. */
+const READ_FILE_TIMEOUT_MS = 180_000;
+const READ_FILE_MAX_TOKENS = 60_000;
 const EMBEDDING_TIMEOUT_MS = 30_000;
 
 interface GeminiContent {
@@ -124,8 +128,6 @@ export class GoogleGeminiClient implements LlmClient {
   constructor(private readonly config: GeminiConfig) {}
 
   async createChatCompletion(args: ChatCompletionArgs): Promise<string> {
-    const { apiKey, chatModel } = this.config;
-
     const { systemInstruction, contents } = toGeminiPayload(args.messages);
 
     const generationConfig: Record<string, unknown> = {
@@ -137,6 +139,40 @@ export class GoogleGeminiClient implements LlmClient {
 
     const body: Record<string, unknown> = { contents, generationConfig };
     if (systemInstruction) body.systemInstruction = systemInstruction;
+    return (await this.generate(body, CHAT_TIMEOUT_MS)).text;
+  }
+
+  async readFile({ prompt, mimeType, data }: ReadFileArgs): Promise<string> {
+    const { text, finishReason } = await this.generate(
+      {
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { inlineData: { mimeType, data: data.toString("base64") } },
+              { text: prompt },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0,
+          maxOutputTokens: READ_FILE_MAX_TOKENS,
+        },
+      },
+      READ_FILE_TIMEOUT_MS
+    );
+    // Half a price list is worse than none: nobody would know it's missing.
+    if (finishReason === "MAX_TOKENS") {
+      throw new LlmError("malformed_response", "The file's text was cut off.");
+    }
+    return text;
+  }
+
+  private async generate(
+    body: Record<string, unknown>,
+    timeoutMs: number
+  ): Promise<{ text: string; finishReason?: string }> {
+    const { apiKey, chatModel } = this.config;
 
     const res = await fetchWithTimeout(
       `${BASE_URL}/models/${chatModel}:generateContent?key=${apiKey}`,
@@ -145,13 +181,16 @@ export class GoogleGeminiClient implements LlmClient {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       },
-      CHAT_TIMEOUT_MS
+      timeoutMs
     );
 
     if (!res.ok) throw await errorFromResponse(res);
 
     const data = (await parseJson(res)) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: unknown }> } }>;
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: unknown }> };
+        finishReason?: string;
+      }>;
       promptFeedback?: { blockReason?: string };
     };
 
@@ -179,7 +218,7 @@ export class GoogleGeminiClient implements LlmClient {
         "Gemini response candidate contained no text parts."
       );
     }
-    return text.trim();
+    return { text: text.trim(), finishReason: candidate.finishReason };
   }
 
   async createEmbedding(text: string): Promise<number[]> {

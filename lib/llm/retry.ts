@@ -33,5 +33,6 @@ export function withRetries(client: LlmClient): LlmClient {
     createEmbedding: (text) => withRetry(() => client.createEmbedding(text)),
     createChatCompletion: (args) =>
       withRetry(() => client.createChatCompletion(args)),
+    readFile: (args) => withRetry(() => client.readFile(args)),
   };
 }
