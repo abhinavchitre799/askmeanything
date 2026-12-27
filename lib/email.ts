@@ -5,6 +5,7 @@
  * us to confirm a sender address, such as a Gmail one.
  */
 import { getAppUrl } from "@/lib/env";
+import { createResetToken } from "@/lib/passwordReset";
 import { createVerificationToken } from "@/lib/verification";
 
 interface Email {
@@ -57,6 +58,14 @@ function parseAddress(address: string): { name?: string; email: string } {
   return { ...(name && { name }), email: match[2].trim() };
 }
 
+/** Whether we can email people. Without a provider, emails are only logged. */
+export function canSendEmail(): boolean {
+  return (
+    process.env.NODE_ENV !== "production" ||
+    (getProvider() !== null && !!process.env.EMAIL_FROM?.trim())
+  );
+}
+
 async function sendEmail(to: string, subject: string, text: string) {
   const provider = getProvider();
   const from = process.env.EMAIL_FROM?.trim();
@@ -97,6 +106,26 @@ export async function sendVerificationEmail(user: {
       link,
       "",
       "The link works for 24 hours. If you didn't create this account, you can ignore this email.",
+    ].join("\n")
+  );
+}
+
+export async function sendPasswordResetEmail(user: {
+  id: string;
+  email: string;
+  passwordHash: string;
+}) {
+  const link = `${getAppUrl()}/reset-password?token=${createResetToken(user)}`;
+  await sendEmail(
+    user.email,
+    "Reset your AskMeAnything password",
+    [
+      "Someone asked to reset the password for your AskMeAnything account.",
+      "",
+      "Choose a new password here:",
+      link,
+      "",
+      "The link works once, for one hour. If this wasn't you, ignore this email and your password stays the same.",
     ].join("\n")
   );
 }

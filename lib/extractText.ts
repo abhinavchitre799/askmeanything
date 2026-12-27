@@ -1,7 +1,13 @@
 /** Get the text out of an uploaded file. */
 
+import * as cheerio from "cheerio";
 import { LlmClient } from "@/lib/llm";
-import { FileProblem, checkUnpackedSize, spreadsheetToText } from "@/lib/spreadsheet";
+import {
+  FileProblem,
+  checkUnpackedSize,
+  spreadsheetToText,
+  tableText,
+} from "@/lib/spreadsheet";
 
 
 /** The AI reads scans page by page, which costs far more than plain text. */
@@ -57,6 +63,32 @@ async function readPdf({ buffer, getLlm }: ExtractTextArgs): Promise<string> {
   return llm.readFile({ prompt: READ_PROMPT, mimeType: "application/pdf", data: buffer });
 }
 
+async function readWord(buffer: Buffer): Promise<string> {
+  const mammoth = await import("mammoth");
+  const { value: html } = await mammoth.convertToHtml(
+    { buffer },
+    // Pictures aren't read, so don't copy them into the result.
+    { convertImage: mammoth.images.imgElement(async () => ({ src: "" })) }
+  );
+  const $ = cheerio.load(html);
+  // Innermost tables first, so one inside another isn't written twice.
+  for (const table of $("table").get().reverse()) {
+    const rows = $(table)
+      .find("tr")
+      .get()
+      .map((tr) =>
+        $(tr)
+          .children()
+          .get()
+          .map((cell) => $(cell).text().replace(/\s+/g, " ").trim())
+      )
+      .filter((row) => row.some(Boolean));
+    $(table).replaceWith($("<p>").text(tableText(rows).join("\n")));
+  }
+  $("p, li, h1, h2, h3, h4, h5, h6, br").after("\n");
+  return $("body").text();
+}
+
 export async function extractTextFromUpload(
   args: ExtractTextArgs
 ): Promise<string> {
@@ -98,11 +130,15 @@ export async function extractTextFromUpload(
         "This is an older Excel file. Open it in Excel, save it as .xlsx and upload that."
       );
 
+    case "doc":
+      throw new FileProblem(
+        "This is an older Word file. Open it in Word, save it as .docx and upload that."
+      );
+
     case "docx":
       checkUnpackedSize(buffer);
       try {
-        const mammoth = await import("mammoth");
-        return (await mammoth.extractRawText({ buffer })).value;
+        return await readWord(buffer);
       } catch {
         throw new FileProblem("We couldn't read this Word file. Try saving it again as .docx.");
       }

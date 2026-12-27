@@ -135,6 +135,11 @@ export function isEmailConfirmationRequired(): boolean {
   return optionalString("REQUIRE_EMAIL_CONFIRMATION") === "true";
 }
 
+/** Where people can write to us, shown on the legal pages. */
+export function getContactEmail(): string | null {
+  return optionalString("CONTACT_EMAIL") ?? null;
+}
+
 /** The website in this app whose chat runs on our own homepage, if any. */
 export function getHomepageProjectId(): string | null {
   return optionalString("HOMEPAGE_PROJECT_ID") ?? null;

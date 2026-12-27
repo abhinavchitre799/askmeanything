@@ -152,7 +152,8 @@ function cellText({ value, format = "", formatId }: Cell): string {
 const looksLikeName = (text: string) =>
   text === "" || /^(19|20)\d\d$/.test(text) || !/^[\d$€£¥₹+-]|@/.test(text);
 
-function tableText(rows: string[][]): string[] {
+/** One line of text per row, carrying the column names. */
+export function tableText(rows: string[][]): string[] {
   let header: string[] | null = null;
   let started = false;
   return rows.map((row) => {

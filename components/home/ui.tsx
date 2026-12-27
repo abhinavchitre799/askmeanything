@@ -98,6 +98,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <Link href="/login" className={`hover:text-moon ${focus}`}>
             Sign in
           </Link>
+          <Link href="/privacy" className={`hover:text-moon ${focus}`}>
+            Privacy
+          </Link>
+          <Link href="/terms" className={`hover:text-moon ${focus}`}>
+            Terms
+          </Link>
         </nav>
       </footer>
       {projectId && <LiveChat projectId={projectId} />}

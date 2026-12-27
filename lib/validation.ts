@@ -39,6 +39,12 @@ export const verifyEmailSchema = z.object({
   token: z.string().min(1).max(2000),
 });
 
+export const forgotPasswordSchema = signupSchema.pick({ email: true });
+
+export const resetPasswordSchema = signupSchema
+  .pick({ password: true })
+  .extend({ token: z.string().min(1).max(2000) });
+
 export const billingActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("choose"),

@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { safeCallbackUrl } from "@/lib/callbackUrl";
 import { api, Button, Input, StatusMessage } from "@/components/admin/ui";
 
 /** The public pages' colours instead of the dashboard's. */
-const submitStyle =
+export const submitStyle =
   "w-full !bg-lamp !py-3 !font-semibold !text-night hover:!bg-[#ffd595]";
 
 type Mode = "login" | "signup";
@@ -124,6 +125,12 @@ function LoginForm({ callbackUrl }: { callbackUrl: string }) {
           required
           autoComplete="current-password"
         />
+        <Link
+          href="/forgot-password"
+          className="mt-2 inline-block text-sm text-gray-600 underline hover:text-gray-900"
+        >
+          Forgot your password?
+        </Link>
       </div>
       {error && <StatusMessage kind="error">{error}</StatusMessage>}
       <Button type="submit" disabled={submitting} className={submitStyle}>
@@ -220,6 +227,17 @@ function SignupForm({ callbackUrl }: { callbackUrl: string }) {
       <Button type="submit" disabled={submitting} className={submitStyle}>
         {submitting ? "Creating account…" : "Create account"}
       </Button>
+      <p className="text-center text-xs text-gray-600">
+        By creating an account you agree to our{" "}
+        <Link href="/terms" className="underline">
+          terms
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy" className="underline">
+          privacy policy
+        </Link>
+        .
+      </p>
     </form>
   );
 }

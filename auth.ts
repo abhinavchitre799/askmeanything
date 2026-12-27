@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import authConfig from "./auth.config";
 import { prisma } from "@/lib/prisma";
+import { passwordVersion } from "@/lib/passwordReset";
 import { LIMITS, clientIp, hitAll } from "@/lib/rateLimit";
 
 /** Surfaces to the login page as result.code === "rate_limited". */
@@ -49,16 +50,27 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           email: user.email,
           name: user.name,
           organizationId: user.organizationId,
+          passwordVersion: passwordVersion(user.passwordHash),
         };
       },
     }),
   ],
   callbacks: {
-    jwt({ token, user }) {
+    async jwt({ token, user }) {
       if (user) {
         token.organizationId = user.organizationId;
+        token.passwordVersion = user.passwordVersion;
+        return token;
       }
-      return token;
+      // Ends sessions from before a password change, or of a deleted user.
+      const current = await prisma.user.findUnique({
+        where: { id: token.sub ?? "" },
+        select: { passwordHash: true },
+      });
+      return current &&
+        token.passwordVersion === passwordVersion(current.passwordHash)
+        ? token
+        : null;
     },
     session({ session, token }) {
       if (session.user) {

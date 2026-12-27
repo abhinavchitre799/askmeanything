@@ -15,7 +15,14 @@ const nextConfig = {
   poweredByHeader: false,
   async headers() {
     // Stop other sites framing the dashboard (clickjacking).
-    return ["/admin/:path*", "/login", "/signup", "/verify"].map((source) => ({
+    return [
+      "/admin/:path*",
+      "/login",
+      "/signup",
+      "/verify",
+      "/forgot-password",
+      "/reset-password",
+    ].map((source) => ({
       source,
       headers: [{ key: "X-Frame-Options", value: "DENY" }],
     }));

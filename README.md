@@ -123,12 +123,14 @@ LLM_API_KEY=
 LLM_CHAT_MODEL=
 LLM_EMBEDDING_MODEL=
 
-# "true" makes new customers confirm their email first. EMAIL_FROM and one key
-# are then REQUIRED in production.
+# Password reset emails need EMAIL_FROM and one of the two keys below.
+# "true" also makes new customers confirm their email first; EMAIL_FROM and one
+# key are then REQUIRED in production.
 REQUIRE_EMAIL_CONFIRMATION=false
 RESEND_API_KEY=               # https://resend.com, needs a domain you own
 BREVO_API_KEY=                # or https://www.brevo.com, works without one
 EMAIL_FROM=                   # on your Resend domain, or a confirmed Brevo sender
+CONTACT_EMAIL=                # shown on the privacy policy and terms pages
 
 # Optional tuning
 EMBEDDING_DIMENSION=768       # must match your embedding model + the migration

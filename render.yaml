@@ -41,6 +41,9 @@ services:
         sync: false
       - key: EMAIL_FROM
         sync: false
+      # Shown on the privacy policy and terms.
+      - key: CONTACT_EMAIL
+        sync: false
       # Optional: the website whose chat runs on our own homepage.
       - key: HOMEPAGE_PROJECT_ID
         sync: false

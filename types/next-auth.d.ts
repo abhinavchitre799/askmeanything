@@ -10,6 +10,7 @@ declare module "next-auth" {
 
   interface User {
     organizationId: string;
+    passwordVersion: string;
   }
 }
 
@@ -19,5 +20,6 @@ declare module "next-auth" {
 declare module "@auth/core/jwt" {
   interface JWT {
     organizationId: string;
+    passwordVersion: string;
   }
 }

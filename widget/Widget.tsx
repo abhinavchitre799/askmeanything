@@ -168,6 +168,11 @@ const WIDGET_CSS = `
 }
 .ama-error.ama-hidden { display: none; }
 
+.ama-note {
+  flex: 0 0 auto; margin: 0; padding: 0 12px 10px; font-size: 11px;
+  line-height: 1.4; color: var(--ama-muted); background: var(--ama-bg);
+}
+.ama-note a { color: inherit; text-decoration: underline; }
 .ama-input-row {
   flex: 0 0 auto; display: flex; align-items: flex-end; gap: 8px;
   padding: 12px; border-top: 1px solid var(--ama-border); background: var(--ama-bg);
@@ -412,6 +417,17 @@ export function mountWidget(options: MountWidgetOptions): void {
     panelEl.appendChild(msgs);
     panelEl.appendChild(err);
     panelEl.appendChild(inputRow);
+
+    const note = el("p", "ama-note");
+    note.textContent = "AI answers can be wrong. Chats are saved. ";
+    const privacy = el("a", "", {
+      href: `${appOrigin}/privacy`,
+      target: "_blank",
+      rel: "noopener noreferrer",
+    });
+    privacy.textContent = "Privacy";
+    note.appendChild(privacy);
+    panelEl.appendChild(note);
 
     return {
       panel: panelEl,
