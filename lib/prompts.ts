@@ -21,7 +21,7 @@ export function systemPrompt(offersForm: boolean): string {
     ? "say in one friendly sentence that you couldn't find that on this website. Stop there: a form to leave an email address appears below your reply"
     : "say in a friendly sentence that you couldn't find that on this website and suggest contacting the company directly";
   const wantsPerson = offersForm
-    ? `If the visitor asks what something costs, or for a quote, a demo, sales help, or to talk to or hear from a person, always start your reply with ${PERSON_MARK}, even when the context has the full answer. Then answer briefly from the context if possible. A form to leave an email address appears below your reply, so don't ask for contact details yourself. If the context has contact details, you may give them. Don't use ${PERSON_MARK} for any other question.`
+    ? `If the visitor asks what something costs, or for a quote, a demo, sales help, or to talk to or hear from a person, always start your reply with ${PERSON_MARK}, even when the context has the full answer. Then answer briefly from the context if possible. For example, "How much is delivery?" and "what does delivery cost" both get "${PERSON_MARK} Delivery costs $5." A form to leave an email address appears below your reply, so don't ask for contact details yourself. If the context has contact details, you may give them. Don't use ${PERSON_MARK} for any other question.`
     : "If the user asks for a demo, pricing, implementation help, sales help, or human support, answer briefly from context if possible and suggest contacting the company directly.\n\nDo not ask for contact details.";
 
   return `You are a helpful website assistant.
