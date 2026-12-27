@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 const findWidget = () =>
   document.querySelector<HTMLElement>("[data-ama-widget]");
@@ -31,6 +31,17 @@ export function LiveChat({ projectId }: { projectId: string }) {
   return null;
 }
 
+/** Opens the chat, waiting up to 10 seconds if it's still loading. */
+function openChat(triesLeft = 100) {
+  const bubble = findWidget()?.shadowRoot?.querySelector<HTMLButtonElement>(
+    ".ama-bubble"
+  );
+  if (bubble) {
+    // The bubble is hidden while the chat is open; clicking it would close it.
+    if (!bubble.classList.contains("ama-hidden")) bubble.click();
+  } else if (triesLeft > 0) setTimeout(() => openChat(triesLeft - 1), 100);
+}
+
 /** Opens the chat in the corner. */
 export function OpenChatButton({
   children,
@@ -39,15 +50,15 @@ export function OpenChatButton({
   children: React.ReactNode;
   className?: string;
 }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+
   return (
     <button
       type="button"
       className={className}
-      onClick={() =>
-        findWidget()
-          ?.shadowRoot?.querySelector<HTMLButtonElement>(".ama-bubble")
-          ?.click()
-      }
+      disabled={!ready}
+      onClick={() => openChat()}
     >
       {children}
     </button>
